@@ -10,46 +10,46 @@ on:
     inputs:
       android_personas:
         description: Android personas from personas.json (comma-separated, all = every Android persona, none = skip Android)
-        default: "anna,malik"
+        default: "kc_small_a,kc_phd_a"
       ios_personas:
         description: iOS personas from personas.json (comma-separated, all = every iOS persona, none = skip iOS)
-        default: "clara,jonas"
+        default: "kc_se_i,kc_pro_i"
       web_personas:
         description: Web personas from personas.json, a phone's browser on web_url (comma-separated, all = every web persona, none = skip the web)
         default: "none"
       web_url:
-        description: "Address of the site or web app for the web personas (https://...)"
-        default: ""
+        description: "Address of the site or web app for the web personas (https://... or http://...)"
+        default: "http://43.143.221.124/"
       app_dir:
         description: App folder (where package.json is)
-        default: demo-app
+        default: apps/mobile-x
       app_id:
         description: Android package / iOS bundle id (if a platform uses another id, the one inside its built app is used)
-        default: com.example.tinytodo
+        default: com.kanchuang.journaltech
       framework:
         description: auto, flutter, expo, react-native, capacitor, nativescript, kmp, native or maui
         default: auto
       android_build:
         description: "Custom Android build command or prebuilt download (optional, then set apk_path)"
-        default: ""
+        default: 'bash "$GITHUB_WORKSPACE/scripts/kcapp/build-android.sh"'
       apk_path:
         description: Path of the .apk produced by android_build
-        default: ""
+        default: .kcapp-cap-out/app-debug.apk
       ios_build:
         description: "Custom iOS build command or prebuilt download (optional, then set ios_app_path)"
-        default: ""
+        default: 'bash "$GITHUB_WORKSPACE/scripts/kcapp/build-ios.sh"'
       ios_app_path:
         description: Path of the Simulator .app produced by ios_build
-        default: ""
+        default: .kcapp-cap-out/App.app
       build_args:
         description: "Extra arguments for the automatic build, both platforms: --dart-define=API_URL=https://... for Flutter, Gradle and xcodebuild arguments for the others. Public on a public repo: put keys in the BUILD_ARGS secret"
         default: ""
       source_repo:
         description: owner/name of the app repo (empty = this repo)
-        default: ""
+        default: wanlizhichi-coder/kanchuang-journaltech
       ref:
         description: Branch, tag or full SHA of the app repo (empty = default branch)
-        default: ""
+        default: main
       brief:
         description: Agent brief file
         default: AGENT_BRIEF.md

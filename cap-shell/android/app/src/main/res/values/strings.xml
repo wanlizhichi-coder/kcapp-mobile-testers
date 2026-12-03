@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">刊创</string>
+    <string name="title_activity_main">刊创</string>
+    <string name="package_name">com.kanchuang.journaltech</string>
+    <string name="custom_url_scheme">com.kanchuang.journaltech</string>
+</resources>

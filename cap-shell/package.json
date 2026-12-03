@@ -1,0 +1,17 @@
+{
+  "name": "kcapp-mobile-cap-shell",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Capacitor native shell wrapping kcapp-core/apps/mobile-x H5 build for mobile-agent-testers",
+  "scripts": {
+    "cap:sync": "cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.1",
+    "@capacitor/core": "^6.2.1",
+    "@capacitor/ios": "^6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.1"
+  }
+}

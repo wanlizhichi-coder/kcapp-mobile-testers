@@ -214,5 +214,95 @@
     "locale": "en-IN",
     "geo": [12.9716, 77.5946],
     "device": {"name": "Galaxy S24, Chrome (Chromium)", "emulate": "Galaxy S24", "theme": "light", "increase_contrast": true}
+  },
+  {
+    "id": "kc_small_a",
+    "platform": "android",
+    "profile": "Master's student in Beijing, 24, uses an older small-screen Android phone with 1.3x font size to browse academic lectures and look up journal partitions.",
+    "goal": "Browse the Home public lectures, open Journal Lookup and query Nature Communications, filter courses, and check every screen for truncated text or overlapping bars.",
+    "locale": "zh-CN",
+    "geo": [39.9042, 116.4074],
+    "device": {"name": "Small phone, Android 11 (1.3x zh-CN)", "profile": "Nexus 5", "android_api": 30, "font_scale": 1.3, "theme": "light"}
+  },
+  {
+    "id": "kc_phd_a",
+    "platform": "android",
+    "profile": "Medical PhD candidate in Shanghai, 28, uses dark mode on a shaky campus/subway network, taps fast between lab experiments.",
+    "goal": "Switch across Home, Courses, Discover (Academic Events and Frontier News), and Journal Lookup; verify loading states, retries, and that nothing freezes or breaks under flaky network.",
+    "locale": "zh-CN",
+    "geo": [31.2304, 121.4737],
+    "device": {"name": "Pixel 7, Android 14 (dark, flaky net)", "profile": "pixel_7", "android_api": 34, "font_scale": 1.0, "theme": "dark", "network": "flaky"}
+  },
+  {
+    "id": "kc_prof_a",
+    "platform": "android",
+    "profile": "University professor, 62, low vision, uses 200% system font size and high contrast on Android.",
+    "goal": "Read the Home lectures, journal partition card, course list, and Discover articles without zooming; report every cut-off label, broken metric row, or tiny touch target.",
+    "locale": "zh-CN",
+    "geo": [30.2741, 120.1551],
+    "device": {"name": "Pixel 7, Android 14 (200% font, high contrast)", "profile": "pixel_7", "android_api": 34, "font_scale": 2.0, "theme": "light", "increase_contrast": true}
+  },
+  {
+    "id": "kc_pad_a",
+    "platform": "android",
+    "profile": "Lab PI in Nanjing, 43, reviews courses and academic tools on an Android tablet.",
+    "goal": "Explore Home, Courses, Discover, and AI tools on the tablet screen and report stretched cards, broken multi-column grids, or wasted layout space.",
+    "locale": "zh-CN",
+    "geo": [32.0603, 118.7969],
+    "device": {"name": "Pixel Tablet, Android 14 (zh-CN)", "profile": "pixel_tablet", "android_api": 34, "font_scale": 1.0, "theme": "light"}
+  },
+  {
+    "id": "kc_se_i",
+    "platform": "ios",
+    "profile": "Graduate student in Guangzhou, 23, uses a compact iPhone SE to check journal rankings and watch lecture previews.",
+    "goal": "Navigate all 5 bottom tabs, open a public lecture, run a journal lookup, and inspect login screen validation without sending a real SMS.",
+    "locale": "zh-CN",
+    "geo": [23.1291, 113.2644],
+    "device": {"simulator": "iPhone SE (3rd generation)", "ios": 18, "text_size": "large", "theme": "light"}
+  },
+  {
+    "id": "kc_pro_i",
+    "platform": "ios",
+    "profile": "Postdoc researcher in Beijing, 31, expects a crisp editorial academic product on iPhone 16 Pro with extra-large text.",
+    "goal": "Complete a full tour: Home lectures and global search, Journal Lookup, Topic/Recommend/Matrix tools, Discover events & news, and Me/Points guest prompts.",
+    "locale": "zh-CN",
+    "geo": [39.9042, 116.4074],
+    "device": {"simulator": "iPhone 16 Pro", "ios": 18, "text_size": "extra-large", "theme": "light"}
+  },
+  {
+    "id": "kc_max_i",
+    "platform": "ios",
+    "profile": "Senior academic advisor, 72, uses the largest iOS accessibility text size, high contrast, reduced motion, and dark mode on iPhone SE.",
+    "goal": "Check whether key navigation tabs, lecture cards, journal metrics, and back buttons remain readable and reachable without notch or home-bar overlap.",
+    "locale": "zh-CN",
+    "geo": [31.2304, 121.4737],
+    "device": {"simulator": "iPhone SE (3rd generation)", "ios": 18, "text_size": "accessibility-extra-extra-extra-large", "theme": "dark", "increase_contrast": true, "reduce_motion": true}
+  },
+  {
+    "id": "kc_pad_i",
+    "platform": "ios",
+    "profile": "Department chair in Chengdu, 48, browses courses, academic events, and cooperation partners on an iPad Air.",
+    "goal": "Inspect tablet layout across Home, Courses, Discover, and Tools; check card alignment, sticky headers, and portrait/image proportions.",
+    "locale": "zh-CN",
+    "geo": [30.5728, 104.0668],
+    "device": {"simulator": "iPad Air 11-inch (M2)", "ios": 18, "text_size": "large", "theme": "light"}
+  },
+  {
+    "id": "kc_se_w",
+    "platform": "web",
+    "profile": "Graduate student checking the 刊创 H5 web app in mobile Safari on a small iPhone SE.",
+    "goal": "Browse Home lectures, search a journal in Journal Lookup, check Courses and Discover tabs, and verify zero horizontal overflow or tab-bar overlap.",
+    "locale": "zh-CN",
+    "geo": [39.9042, 116.4074],
+    "device": {"name": "iPhone SE, Safari (WebKit, zh-CN)", "emulate": "iPhone SE", "theme": "light"}
+  },
+  {
+    "id": "kc_pixel_w",
+    "platform": "web",
+    "profile": "PhD student browsing the 刊创 H5 web app in Chrome on Pixel 7 in dark mode.",
+    "goal": "Test global search, Discover Academic Events vs Frontier News switching, course detail navigation, and floating tab bar usability.",
+    "locale": "zh-CN",
+    "geo": [31.2304, 121.4737],
+    "device": {"name": "Pixel 7, Chrome (Chromium, zh-CN)", "emulate": "Pixel 7", "theme": "dark"}
   }
 ]

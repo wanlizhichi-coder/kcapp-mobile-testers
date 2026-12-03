@@ -1,0 +1,12 @@
+{
+  "appId": "com.kanchuang.journaltech",
+  "appName": "刊创",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "ios": {
+    "contentInset": "automatic"
+  }
+}

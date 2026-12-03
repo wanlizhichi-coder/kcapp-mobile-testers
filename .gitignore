@@ -6,5 +6,7 @@ node_modules/
 demo-app/android/
 demo-app/ios/
 demo-app/.expo/
+cap-shell/www/
+.kcapp-cap-out/
 .DS_Store
 __pycache__/
