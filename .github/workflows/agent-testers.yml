@@ -128,7 +128,7 @@ jobs:
   build-android:
     needs: plan
     if: needs.plan.outputs.android != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
       app_commit: ${{ steps.app_source.outputs.commit || github.sha }}
@@ -145,7 +145,7 @@ jobs:
           path: src
           persist-credentials: false
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4   # Gradle cache between runs
@@ -245,7 +245,7 @@ jobs:
 
   android:
     needs: [plan, build-android]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -488,7 +488,7 @@ jobs:
   web:
     needs: plan
     if: needs.plan.outputs.web != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
