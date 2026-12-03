@@ -25,8 +25,8 @@ fi
 if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ] && [ ! -d "$APP_PWD/node_modules/@dcloudio/uts-linux-x64-gnu" ]; then
   UTS_VER="$(node -p "require('./node_modules/@dcloudio/uts/package.json').version" 2>/dev/null || true)"
   if [ -n "$UTS_VER" ]; then
-    echo "[kcapp] Explicitly installing @dcloudio/uts-linux-x64-gnu@$UTS_VER"
-    npm install --no-save --no-package-lock --no-audit --no-fund "@dcloudio/uts-linux-x64-gnu@$UTS_VER"
+    echo "[kcapp] Explicitly installing @dcloudio/uts-linux-x64-gnu@$UTS_VER (--force for upstream libc=gnu vs glibc mismatch)"
+    npm install --force --no-save --no-package-lock --no-audit --no-fund "@dcloudio/uts-linux-x64-gnu@$UTS_VER"
   fi
 fi
 
