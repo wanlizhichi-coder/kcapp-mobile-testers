@@ -233,6 +233,8 @@ def fetch_web_controls_with_diag(udid, runner=None, max_pages=2):
         "status": "empty",
         "rc": rc,
         "error_code": "",
+        "web_present": False,
+        "web_reported_controls": 0,
         "web_failure": "",
         "controls": 0,
         "targets": 0,
@@ -267,6 +269,10 @@ def fetch_web_controls_with_diag(udid, runner=None, max_pages=2):
 
     web_content = capture.get("webContent")
     if isinstance(web_content, dict):
+        diag["web_present"] = True
+        reported = web_content.get("controls")
+        if isinstance(reported, int) and not isinstance(reported, bool):
+            diag["web_reported_controls"] = reported
         wf = str(web_content.get("failure") or "").strip()
         if wf:
             diag["web_failure"] = wf
@@ -368,11 +374,14 @@ def record_web_diag(out_dir, nn, diag):
     """Append one compact, non-sensitive diagnostic line inside the encrypted results folder."""
     if not isinstance(diag, dict):
         return
+    reported = diag.get("web_reported_controls", 0)
     entry = {
         "screen": str(nn),
         "status": diag.get("status", ""),
         "rc": diag.get("rc", 0),
         "error_code": diag.get("error_code", ""),
+        "web_present": bool(diag.get("web_present", False)),
+        "web_reported_controls": reported if isinstance(reported, int) and not isinstance(reported, bool) else 0,
         "web_failure": diag.get("web_failure", ""),
         "controls": diag.get("controls", 0),
         "targets": diag.get("targets", 0),

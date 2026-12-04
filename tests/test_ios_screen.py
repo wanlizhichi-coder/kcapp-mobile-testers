@@ -275,7 +275,34 @@ class IosScreenWebControlsTest(unittest.TestCase):
         controls, diag = ios_screen.fetch_web_controls_with_diag("SIM-123", runner=healthy_empty)
         self.assertEqual(controls, [])
         self.assertEqual(diag["status"], "empty")
+        self.assertIs(diag["web_present"], True)
+        self.assertEqual(diag["web_reported_controls"], 0)
         self.assertIsNone(ios_screen.format_web_diag_note(diag))
+
+        # 1b. Capture with no webContent block at all (web_present=False)
+        def no_web_block(*_args):
+            return (
+                0,
+                json.dumps({"didError": False, "data": {"capture": {"truncated": False, "targets": []}}}),
+                "",
+            )
+
+        _, diag_absent = ios_screen.fetch_web_controls_with_diag("SIM-123", runner=no_web_block)
+        self.assertEqual(diag_absent["status"], "empty")
+        self.assertIs(diag_absent["web_present"], False)
+        self.assertEqual(diag_absent["web_reported_controls"], 0)
+
+        # 1c. Boolean controls field is ignored (not treated as int 1)
+        def bool_controls(*_args):
+            return (
+                0,
+                json.dumps({"didError": False, "data": {"capture": {"truncated": False, "webContent": {"controls": True}, "targets": []}}}),
+                "",
+            )
+
+        _, diag_bool = ios_screen.fetch_web_controls_with_diag("SIM-123", runner=bool_controls)
+        self.assertIs(diag_bool["web_present"], True)
+        self.assertEqual(diag_bool["web_reported_controls"], 0)
 
         # 2. AXe agent-mode error (AXe writes didError JSON on stdout AND exits rc=1)
         def axe_did_error(*_args):
@@ -336,17 +363,25 @@ class IosScreenWebControlsTest(unittest.TestCase):
             out_dir = Path(td)
             ios_screen.record_web_diag(out_dir, "01", diag2)
             ios_screen.record_web_diag(out_dir, "02", diag3)
+            ios_screen.record_web_diag(out_dir, "03", {"status": "ok", "web_present": True, "web_reported_controls": 4, "controls": 4})
             lines = (out_dir / "axe-web-diag.log").read_text(encoding="utf-8").strip().splitlines()
-            self.assertEqual(len(lines), 2)
+            self.assertEqual(len(lines), 3)
             row1 = json.loads(lines[0])
             row2 = json.loads(lines[1])
+            row3 = json.loads(lines[2])
             self.assertEqual(row1["screen"], "01")
             self.assertEqual(row1["status"], "axe_error")
             self.assertEqual(row1["error_code"], "observationFailed")
+            self.assertIs(row1["web_present"], False)
+            self.assertEqual(row1["web_reported_controls"], 0)
             self.assertNotIn("stderr_hint", row1)
             self.assertEqual(row2["screen"], "02")
             self.assertEqual(row2["status"], "web_failure")
             self.assertEqual(row2["web_failure"], "readFailed")
+            self.assertIs(row2["web_present"], True)
+            self.assertEqual(row2["web_reported_controls"], 0)
+            self.assertIs(row3["web_present"], True)
+            self.assertEqual(row3["web_reported_controls"], 4)
 
         # 6. Malformed JSON shapes (non-dict data, non-list targets) must never raise
         self.assertEqual(ios_screen.parse_web_rows({"data": [1]}), ([], None))
@@ -435,8 +470,11 @@ class IosScreenWebControlsTest(unittest.TestCase):
             self.assertNotIn("AXe --agent --web unavailable", done1.stdout)
             diag_log_1 = (out1 / "axe-web-diag.log").read_text(encoding="utf-8").strip().splitlines()
             self.assertEqual(len(diag_log_1), 1)
-            self.assertEqual(json.loads(diag_log_1[0])["status"], "ok")
-            self.assertEqual(json.loads(diag_log_1[0])["controls"], 4)
+            diag_entry_1 = json.loads(diag_log_1[0])
+            self.assertEqual(diag_entry_1["status"], "ok")
+            self.assertEqual(diag_entry_1["controls"], 4)
+            self.assertIn("web_present", diag_entry_1)
+            self.assertIn("web_reported_controls", diag_entry_1)
 
             # 2. Localized zh-CN WKWebView tree with 垂直滚动条/水平滚动条 (non-ScrollBar type)
             #    must filter scrollbars and still trigger `--agent --web`.

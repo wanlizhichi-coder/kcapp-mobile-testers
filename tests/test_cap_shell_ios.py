@@ -60,6 +60,8 @@ class CapShellIosMainViewControllerTest(unittest.TestCase):
         self.assertIn("wv.scrollView.contentInsetAdjustmentBehavior = .never", src)
         self.assertIn("UIPanGestureRecognizer", src)
         self.assertIn("leftEdgeTriggerWidth: CGFloat = 40.0", src)
+        self.assertIn("shouldReceive touch: UITouch", src)
+        self.assertIn("currentX - translation.x", src)
         self.assertIn("gestureRecognizerShouldBegin", src)
         self.assertIn("if #available(iOS 16.4, *)", src)
         self.assertIn("wv.isInspectable = true", src)
@@ -185,7 +187,17 @@ assert.equal(ruleNested.style.fontSize, '18.60px');
 assert.equal(ruleHero.style.fontSize, '40.00px');
 assert.equal(ruleHero.style.lineHeight, '54.00px');
 assert.equal(docEl.attrs['data-kc-text-scale'], '1.55');
+assert.equal(docEl.attrs['data-kc-large-text'], '1');
+assert.equal(docEl.attrs['data-kc-xl-text'], '1');
 assert.equal(docEl.style.webkitTextSizeAdjust, '155%');
+
+// Exact boundary thresholds: 1.2 -> large=1/xl=0, 1.45 -> large=1/xl=1
+window.__kcApplyDynamicType(1.2);
+assert.equal(docEl.attrs['data-kc-large-text'], '1');
+assert.equal(docEl.attrs['data-kc-xl-text'], '0');
+window.__kcApplyDynamicType(1.45);
+assert.equal(docEl.attrs['data-kc-large-text'], '1');
+assert.equal(docEl.attrs['data-kc-xl-text'], '1');
 
 // Idempotent re-apply must NOT compound scaling
 window.__kcApplyDynamicType(1.55);
@@ -194,6 +206,8 @@ assert.equal(ruleBody.style.lineHeight, '31.00px');
 
 // Scaling back to 1.0 restores exact original values
 window.__kcApplyDynamicType(1.0);
+assert.equal(docEl.attrs['data-kc-large-text'], '0');
+assert.equal(docEl.attrs['data-kc-xl-text'], '0');
 assert.equal(ruleBody.style.fontSize, '14.00px');
 assert.equal(ruleBody.style.lineHeight, '20.00px');
 assert.equal(ruleNested.style.fontSize, '12.00px');
@@ -288,6 +302,10 @@ console.log('IOS_CAP_SHELL_JS_OK');
 
         run_agent = (REPO_ROOT / "scripts" / "ios" / "run_agent.sh").read_text(encoding="utf-8")
         self.assertIn("notifyutil -p com.apple.accessibility.application.status", run_agent)
+        warmup_idx = run_agent.index('["axe", "describe-ui", "--agent", "--web", "--view", "full", "--row-limit", "1"')
+        launch_idx = run_agent.index('xcrun simctl launch "$UDID" "$APP_ID"')
+        self.assertLess(warmup_idx, launch_idx)
+        self.assertIn("timeout=15", run_agent)
 
         res_dir = REPO_ROOT / "cap-shell" / "android" / "app" / "src" / "main" / "res"
         for xml_path in (

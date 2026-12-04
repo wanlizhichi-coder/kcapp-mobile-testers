@@ -12,6 +12,7 @@ import Capacitor
 class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
     private var isLoadingObservation: NSKeyValueObservation?
     private var leftEdgePanRecognizer: UIPanGestureRecognizer?
+    private var leftEdgeTouchStartX: CGFloat?
     private var swipeStartHref: String?
     private var swipeSeq: Int = 0
     private var hasInstalledScripts: Bool = false
@@ -118,6 +119,8 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         if (root) {
           root.style.webkitTextSizeAdjust = Math.round(s * 100) + '%';
           root.setAttribute('data-kc-text-scale', s.toFixed(2));
+          root.setAttribute('data-kc-large-text', s >= 1.2 ? '1' : '0');
+          root.setAttribute('data-kc-xl-text', s >= 1.45 ? '1' : '0');
         }
         var sheets = document.styleSheets;
         if (!sheets) return;
@@ -245,17 +248,38 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         leftEdgePanRecognizer = edgePan
     }
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer === leftEdgePanRecognizer,
+              let targetView = webView ?? view else {
+            return true
+        }
+        let touchX = touch.location(in: targetView).x
+        if touchX <= Self.leftEdgeTriggerWidth {
+            leftEdgeTouchStartX = touchX
+            return true
+        }
+        leftEdgeTouchStartX = nil
+        return false
+    }
+
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === leftEdgePanRecognizer,
               let pan = gestureRecognizer as? UIPanGestureRecognizer,
               let targetView = webView ?? view else {
             return true
         }
-        let startPoint = pan.location(in: targetView)
+        let currentX = pan.location(in: targetView).x
+        let translation = pan.translation(in: targetView)
+        let originX = leftEdgeTouchStartX ?? (currentX - translation.x)
         let velocity = pan.velocity(in: targetView)
-        return startPoint.x <= Self.leftEdgeTriggerWidth
-            && velocity.x > 0
-            && abs(velocity.x) > abs(velocity.y) * 1.4
+        let movingRight = velocity.x > 0 || translation.x > 0
+        let mostlyHorizontal = abs(velocity.x) > abs(velocity.y) * 1.4
+            || abs(translation.x) > abs(translation.y) * 1.4
+        let shouldBegin = originX <= Self.leftEdgeTriggerWidth && movingRight && mostlyHorizontal
+        if !shouldBegin {
+            leftEdgeTouchStartX = nil
+        }
+        return shouldBegin
     }
 
     func gestureRecognizer(
@@ -277,6 +301,7 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
                 self.swipeStartHref = value as? String
             }
         case .ended:
+            leftEdgeTouchStartX = nil
             let translation = recognizer.translation(in: wv)
             let velocity = recognizer.velocity(in: wv)
             guard translation.x >= 48 || velocity.x >= 300 else { return }
@@ -288,6 +313,7 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
                 wv.evaluateJavaScript(js, completionHandler: nil)
             }
         case .cancelled, .failed:
+            leftEdgeTouchStartX = nil
             swipeSeq += 1
             swipeStartHref = nil
         default:
