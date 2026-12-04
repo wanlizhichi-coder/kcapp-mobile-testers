@@ -452,6 +452,9 @@ jobs:
           for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial DidShowGestureKeyboardIntroduction; do
             d com.apple.Preferences $k -bool YES; d com.apple.keyboard.preferences $k -bool YES
           done
+          # Enable application accessibility tree on iOS 18 Simulators (without turning on VoiceOver)
+          # so WKWebView controls are exposed to AXe describe-ui.
+          d com.apple.Accessibility ApplicationAccessibilityEnabled -int 1
           xcrun simctl shutdown "$UDID" && xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null
 
       - name: Bug report to reproduce

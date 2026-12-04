@@ -201,6 +201,7 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
     private func configureWebView() {
         guard let wv = webView else { return }
         wv.allowsBackForwardNavigationGestures = true
+        wv.scrollView.contentInsetAdjustmentBehavior = .never
         if #available(iOS 16.4, *) {
             wv.isInspectable = true
         }

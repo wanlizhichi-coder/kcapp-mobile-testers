@@ -57,6 +57,7 @@ class CapShellIosMainViewControllerTest(unittest.TestCase):
         src = MAIN_VC_SWIFT.read_text(encoding="utf-8")
         self.assertIn("class MainViewController: CAPBridgeViewController", src)
         self.assertIn("allowsBackForwardNavigationGestures = true", src)
+        self.assertIn("wv.scrollView.contentInsetAdjustmentBehavior = .never", src)
         self.assertIn("UIPanGestureRecognizer", src)
         self.assertIn("leftEdgeTriggerWidth: CGFloat = 40.0", src)
         self.assertIn("gestureRecognizerShouldBegin", src)
@@ -242,6 +243,45 @@ console.log('IOS_CAP_SHELL_JS_OK');
         proc = subprocess.run([node, "-e", harness], capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0, f"JS harness failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
         self.assertIn("IOS_CAP_SHELL_JS_OK", proc.stdout)
+
+    def test_capacitor_ios_content_inset_never_and_no_gms_emoji_provider(self) -> None:
+        source_cfg = REPO_ROOT / "cap-shell" / "capacitor.config.json"
+        self.assertTrue(source_cfg.is_file(), f"Missing {source_cfg}")
+        synced_cfgs = [
+            REPO_ROOT / "cap-shell" / "ios" / "App" / "App" / "capacitor.config.json",
+            REPO_ROOT / "cap-shell" / "android" / "app" / "src" / "main" / "assets" / "capacitor.config.json",
+        ]
+        for path in [source_cfg, *[p for p in synced_cfgs if p.is_file()]]:
+            cfg = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                (cfg.get("ios") or {}).get("contentInset"),
+                "never",
+                f"{path} must set ios.contentInset = 'never' to prevent double safe-area top dead band",
+            )
+
+        manifest_path = REPO_ROOT / "cap-shell" / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
+        root = ET.parse(manifest_path).getroot()
+        android_ns = "{http://schemas.android.com/apk/res/android}"
+        tools_ns = "{http://schemas.android.com/tools}"
+        init_providers = [
+            p for p in root.iter("provider")
+            if p.attrib.get(f"{android_ns}name") == "androidx.startup.InitializationProvider"
+        ]
+        self.assertEqual(len(init_providers), 1)
+        provider = init_providers[0]
+        self.assertEqual(provider.attrib.get(f"{tools_ns}node"), "merge")
+        self.assertEqual(provider.attrib.get(f"{android_ns}authorities"), "${applicationId}.androidx-startup")
+        self.assertEqual(provider.attrib.get(f"{android_ns}exported"), "false")
+        emoji_meta = [
+            m for m in provider.findall("meta-data")
+            if m.attrib.get(f"{android_ns}name") == "androidx.emoji2.text.EmojiCompatInitializer"
+        ]
+        self.assertEqual(len(emoji_meta), 1)
+        self.assertEqual(emoji_meta[0].attrib.get(f"{tools_ns}node"), "remove")
+
+        workflow = (REPO_ROOT / ".github" / "workflows" / "agent-testers.yml").read_text(encoding="utf-8")
+        self.assertIn("d com.apple.Accessibility ApplicationAccessibilityEnabled -int 1", workflow)
+        self.assertNotIn("VoiceOverTouchEnabled", workflow)
 
 
 if __name__ == "__main__":
