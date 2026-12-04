@@ -11,13 +11,18 @@ import Capacitor
 /// 3. WebKit inspector enablement (iOS 16.4+) and accessibility layout refresh after page load.
 class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
     private var isLoadingObservation: NSKeyValueObservation?
-    private var leftEdgePanRecognizer: UIScreenEdgePanGestureRecognizer?
+    private var leftEdgePanRecognizer: UIPanGestureRecognizer?
     private var swipeStartHref: String?
     private var swipeSeq: Int = 0
     private var hasInstalledScripts: Bool = false
 
+    /// Maximum x-coordinate (in points from the left edge) where a rightward pan triggers swipe-back.
+    /// Set to 40 pt to cover both thumb edge swipes (0–20 pt) and AXe's `swipe-from-left-edge` (starts at 20 pt)
+    /// without interfering with mid-screen horizontal carousels.
+    static let leftEdgeTriggerWidth: CGFloat = 40.0
+
     /// Root bottom-tab routes where left-edge swipe-back must not pop further.
-    static let rootHashRoutes: Set<String> = [
+    static let rootHashRoutes: [String] = [
         "",
         "#",
         "#/",
@@ -231,11 +236,25 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
 
     private func installLeftEdgeBackGesture() {
         guard leftEdgePanRecognizer == nil, let targetView = webView ?? view else { return }
-        let edgePan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleLeftEdgeBackGesture(_:)))
-        edgePan.edges = .left
+        let edgePan = UIPanGestureRecognizer(target: self, action: #selector(handleLeftEdgeBackGesture(_:)))
+        edgePan.maximumNumberOfTouches = 1
+        edgePan.cancelsTouchesInView = false
         edgePan.delegate = self
         targetView.addGestureRecognizer(edgePan)
         leftEdgePanRecognizer = edgePan
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === leftEdgePanRecognizer,
+              let pan = gestureRecognizer as? UIPanGestureRecognizer,
+              let targetView = webView ?? view else {
+            return true
+        }
+        let startPoint = pan.location(in: targetView)
+        let velocity = pan.velocity(in: targetView)
+        return startPoint.x <= Self.leftEdgeTriggerWidth
+            && velocity.x > 0
+            && abs(velocity.x) > abs(velocity.y) * 1.4
     }
 
     func gestureRecognizer(
@@ -245,7 +264,7 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         return true
     }
 
-    @objc private func handleLeftEdgeBackGesture(_ recognizer: UIScreenEdgePanGestureRecognizer) {
+    @objc private func handleLeftEdgeBackGesture(_ recognizer: UIPanGestureRecognizer) {
         guard let wv = webView else { return }
         switch recognizer.state {
         case .began:
@@ -260,12 +279,11 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
             let translation = recognizer.translation(in: wv)
             let velocity = recognizer.velocity(in: wv)
             guard translation.x >= 48 || velocity.x >= 300 else { return }
-            let startHref = swipeStartHref
             let seq = swipeSeq
             // Defer briefly so WKWebView's native back-forward gesture completes first if it claimed the swipe.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self, weak wv] in
                 guard let self = self, let wv = wv, self.swipeSeq == seq else { return }
-                let js = Self.makeSwipeBackFallbackScript(expectedStartHref: startHref)
+                let js = Self.makeSwipeBackFallbackScript(expectedStartHref: self.swipeStartHref)
                 wv.evaluateJavaScript(js, completionHandler: nil)
             }
         case .cancelled, .failed:
@@ -288,11 +306,17 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         } else {
             escapedStart = "null"
         }
+        let rootsJson: String
+        if let data = try? JSONSerialization.data(withJSONObject: Self.rootHashRoutes, options: []),
+           let str = String(data: data, encoding: .utf8) {
+            rootsJson = str
+        } else {
+            rootsJson = "['','#','#/','#/pages/home/index','#/pages/courses/index','#/pages/discover/index','#/pages/me/points','#/pages/me/index']"
+        }
         return """
-        (function (startHref) {
+        (function (startHref, roots) {
           if (startHref !== null && window.location.href !== startHref) return 'native-handled';
           var h = (window.location.hash || '').split('?')[0].replace(/\\/+$/, '');
-          var roots = ['', '#', '#/', '#/pages/home/index', '#/pages/courses/index', '#/pages/discover/index', '#/pages/me/points', '#/pages/me/index'];
           if (roots.indexOf(h) !== -1) return 'root';
           if (window.history.length > 1) {
             window.history.back();
@@ -300,7 +324,7 @@ class MainViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
           }
           window.location.replace('#/pages/home/index');
           return 'home-fallback';
-        })(\(escapedStart));
+        })(\(escapedStart), \(rootsJson));
         """
     }
 

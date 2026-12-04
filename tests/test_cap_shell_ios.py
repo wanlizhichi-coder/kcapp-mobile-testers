@@ -57,8 +57,9 @@ class CapShellIosMainViewControllerTest(unittest.TestCase):
         src = MAIN_VC_SWIFT.read_text(encoding="utf-8")
         self.assertIn("class MainViewController: CAPBridgeViewController", src)
         self.assertIn("allowsBackForwardNavigationGestures = true", src)
-        self.assertIn("UIScreenEdgePanGestureRecognizer", src)
-        self.assertIn("edgePan.edges = .left", src)
+        self.assertIn("UIPanGestureRecognizer", src)
+        self.assertIn("leftEdgeTriggerWidth: CGFloat = 40.0", src)
+        self.assertIn("gestureRecognizerShouldBegin", src)
         self.assertIn("if #available(iOS 16.4, *)", src)
         self.assertIn("wv.isInspectable = true", src)
         self.assertIn("UIContentSizeCategory.didChangeNotification", src)
@@ -139,7 +140,7 @@ class CapShellIosMainViewControllerTest(unittest.TestCase):
         # Extract the swipe-back JS body and unescape Swift \\/ -> \/
         swipe_script_raw = _extract_swift_triple_quoted(src, "static func makeSwipeBackFallbackScript")
         swipe_script_raw = swipe_script_raw.replace("\\\\/", "\\/")
-        swipe_fn_src = re.sub(r"\(\\\(escapedStart\)\);\s*$", "", swipe_script_raw.strip())
+        swipe_fn_src = re.sub(r"\(\\\(escapedStart\), \\\(rootsJson\)\);\s*$", "", swipe_script_raw.strip())
 
         harness = f"""
 const assert = require('node:assert/strict');
@@ -197,7 +198,9 @@ assert.equal(ruleBody.style.lineHeight, '20.00px');
 assert.equal(ruleNested.style.fontSize, '12.00px');
 
 // 2. Test swipe-back fallback logic
-const runSwipeBack = {swipe_fn_src};
+const runSwipeBackFn = {swipe_fn_src};
+const ROOTS = ['', '#', '#/', '#/pages/home/index', '#/pages/courses/index', '#/pages/discover/index', '#/pages/me/points', '#/pages/me/index'];
+const runSwipeBack = (startHref) => runSwipeBackFn(startHref, ROOTS);
 
 let backCalls = 0;
 let replaced = null;
