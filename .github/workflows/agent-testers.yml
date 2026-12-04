@@ -285,6 +285,14 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 
+      # GitHub ubuntu-24.04 runners leave ~6.4 GB free on /, while Android Emulator 37+
+      # requires >7.3 GB headroom for default userdata unless disk-size is bounded and
+      # unused SDK toolchains (dotnet/ghc/boost/NDK/CodeQL) are reclaimed first.
+      - name: Free disk space for AVD
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL
+          df -h / /home/runner
+
       - name: Bug report to reproduce
         if: inputs.bug_report != ''
         env:
@@ -359,6 +367,7 @@ jobs:
           arch: x86_64
           profile: ${{ steps.profile.outputs.profile }}
           ram-size: 4096M
+          disk-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 127.0.0.1
           script: bash scripts/android/run_agent.sh

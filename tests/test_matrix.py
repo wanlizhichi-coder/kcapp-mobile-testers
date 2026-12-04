@@ -194,6 +194,31 @@ class Matrix(unittest.TestCase):
             for row in rows(platform, "all"):
                 self.assertFalse(used - set(row), f"{platform} job reads {used - set(row)}, missing in {row}")
 
+    def test_android_job_ensures_avd_disk_headroom(self):
+        android_job = job("android")
+        free_match = re.search(
+            r"- name: Free disk space for AVD\n(.*?)(?=\n      - |\Z)",
+            android_job,
+            re.S,
+        )
+        self.assertIsNotNone(free_match, "Free disk space for AVD step missing")
+        free_step = free_match.group(1)
+        self.assertIn(
+            "sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "
+            "/usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL",
+            free_step,
+        )
+        emu_match = re.search(
+            r"- name: Emulator \+ agent\n(.*?)(?=\n      - |\Z)",
+            android_job,
+            re.S,
+        )
+        self.assertIsNotNone(emu_match, "Emulator + agent step missing")
+        emu_step = emu_match.group(1)
+        self.assertIn("uses: reactivecircus/android-emulator-runner@v2", emu_step)
+        self.assertIn("disk-size: 4096M", emu_step)
+        self.assertLess(free_match.start(), emu_match.start())
+
 
 class Personas(unittest.TestCase):
     def test_ids_are_unique_and_simple(self):
