@@ -280,7 +280,9 @@ console.log('IOS_CAP_SHELL_JS_OK');
         self.assertEqual(emoji_meta[0].attrib.get(f"{tools_ns}node"), "remove")
 
         workflow = (REPO_ROOT / ".github" / "workflows" / "agent-testers.yml").read_text(encoding="utf-8")
+        self.assertIn("d com.apple.Accessibility AccessibilityEnabled -int 1", workflow)
         self.assertIn("d com.apple.Accessibility ApplicationAccessibilityEnabled -int 1", workflow)
+        self.assertIn("d com.apple.Accessibility AutomationEnabled -int 1", workflow)
         self.assertNotIn("VoiceOverTouchEnabled", workflow)
 
 

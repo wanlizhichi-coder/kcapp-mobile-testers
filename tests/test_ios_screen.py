@@ -226,6 +226,130 @@ class IosScreenWebControlsTest(unittest.TestCase):
         ]
         self.assertEqual(ios_screen.count_native_interactive(native_alert, 375, 667), 1)
 
+    def test_fetch_web_controls_with_diag_distinguishes_tool_failure_from_empty_tree(self):
+        # 1. Healthy empty capture: AXe succeeded cleanly with 0 web controls -> NO disclaimer note
+        def healthy_empty(*_args):
+            return (
+                0,
+                json.dumps({
+                    "didError": False,
+                    "data": {
+                        "capture": {
+                            "truncated": False,
+                            "webContent": {"controls": 0},
+                            "targets": [],
+                        }
+                    },
+                }),
+                "",
+            )
+
+        controls, diag = ios_screen.fetch_web_controls_with_diag("SIM-123", runner=healthy_empty)
+        self.assertEqual(controls, [])
+        self.assertEqual(diag["status"], "empty")
+        self.assertIsNone(ios_screen.format_web_diag_note(diag))
+
+        # 2. AXe agent-mode error (AXe writes didError JSON on stdout AND exits rc=1)
+        def axe_did_error(*_args):
+            return (
+                1,
+                json.dumps({
+                    "didError": True,
+                    "error": {"code": "observationFailed", "message": "display unavailable"},
+                    "data": {"cache": {"reason": "observationFailed"}},
+                }),
+                "",
+            )
+
+        controls2, diag2 = ios_screen.fetch_web_controls_with_diag("SIM-123", runner=axe_did_error)
+        self.assertEqual(controls2, [])
+        self.assertEqual(diag2["status"], "axe_error")
+        self.assertEqual(diag2["error_code"], "observationFailed")
+        note2 = ios_screen.format_web_diag_note(diag2)
+        self.assertIn("error=observationFailed", note2)
+        self.assertIn("do not assume VoiceOver is broken", note2)
+
+        # 3. AXe capture succeeded but webContent.failure is set (e.g. readFailed)
+        def web_read_failed(*_args):
+            return (
+                0,
+                json.dumps({
+                    "didError": False,
+                    "data": {
+                        "capture": {
+                            "truncated": False,
+                            "webContent": {"controls": 0, "failure": "readFailed"},
+                            "targets": [],
+                        }
+                    },
+                }),
+                "",
+            )
+
+        controls3, diag3 = ios_screen.fetch_web_controls_with_diag("SIM-123", runner=web_read_failed)
+        self.assertEqual(controls3, [])
+        self.assertEqual(diag3["status"], "web_failure")
+        self.assertEqual(diag3["web_failure"], "readFailed")
+        note3 = ios_screen.format_web_diag_note(diag3)
+        self.assertIn("web_failure=readFailed", note3)
+
+        # 4. Non-zero CLI failure (older AXe without --web)
+        def older_axe(*_args):
+            return (64, "", "Error: unknown option --web\n")
+
+        controls4, diag4 = ios_screen.fetch_web_controls_with_diag("SIM-123", runner=older_axe)
+        self.assertEqual(controls4, [])
+        self.assertEqual(diag4["status"], "exec_error")
+        note4 = ios_screen.format_web_diag_note(diag4)
+        self.assertIn("rc=64", note4)
+
+        # 5. record_web_diag writes compact non-sensitive JSON lines without Pillow
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td)
+            ios_screen.record_web_diag(out_dir, "01", diag2)
+            ios_screen.record_web_diag(out_dir, "02", diag3)
+            lines = (out_dir / "axe-web-diag.log").read_text(encoding="utf-8").strip().splitlines()
+            self.assertEqual(len(lines), 2)
+            row1 = json.loads(lines[0])
+            row2 = json.loads(lines[1])
+            self.assertEqual(row1["screen"], "01")
+            self.assertEqual(row1["status"], "axe_error")
+            self.assertEqual(row1["error_code"], "observationFailed")
+            self.assertNotIn("stderr_hint", row1)
+            self.assertEqual(row2["screen"], "02")
+            self.assertEqual(row2["status"], "web_failure")
+            self.assertEqual(row2["web_failure"], "readFailed")
+
+        # 6. Malformed JSON shapes (non-dict data, non-list targets) must never raise
+        self.assertEqual(ios_screen.parse_web_rows({"data": [1]}), ([], None))
+        self.assertEqual(ios_screen.parse_web_rows({"data": {"capture": {"targets": "bad"}}}), ([], None))
+
+        controls5, diag5 = ios_screen.fetch_web_controls_with_diag(
+            "SIM-123", runner=lambda *_a: (0, json.dumps({"data": [1]}), "")
+        )
+        self.assertEqual(controls5, [])
+        self.assertEqual(diag5["status"], "invalid_json")
+        self.assertIn("invalid_json", ios_screen.format_web_diag_note(diag5))
+
+        controls6, diag6 = ios_screen.fetch_web_controls_with_diag(
+            "SIM-123", runner=lambda *_a: (1, json.dumps({"didError": True, "data": "x"}), "")
+        )
+        self.assertEqual(controls6, [])
+        self.assertEqual(diag6["status"], "axe_error")
+        self.assertEqual(diag6["error_code"], "unknown")
+
+        controls7, diag7 = ios_screen.fetch_web_controls_with_diag(
+            "SIM-123",
+            runner=lambda *_a: (
+                0,
+                json.dumps({"didError": False, "data": {"capture": {"targets": "not-a-list"}}}),
+                "",
+            ),
+        )
+        self.assertEqual(controls7, [])
+        self.assertEqual(diag7["status"], "empty")
+        self.assertEqual(diag7["targets"], 0)
+
     def test_agent_brief_uses_updated_nature_communications_if(self):
         brief = (ROOT / "AGENT_BRIEF.md").read_text(encoding="utf-8")
         self.assertIn("1区 | Q1 | 18.1", brief)
@@ -280,6 +404,11 @@ class IosScreenWebControlsTest(unittest.TestCase):
             self.assertIn('- web field "手机号" value "1380000" [w2]', done1.stdout)
             self.assertIn('- web button "《用户服务协议》" [w4]', done1.stdout)
             self.assertNotIn("Native Ignored", done1.stdout)
+            self.assertNotIn("AXe --agent --web unavailable", done1.stdout)
+            diag_log_1 = (out1 / "axe-web-diag.log").read_text(encoding="utf-8").strip().splitlines()
+            self.assertEqual(len(diag_log_1), 1)
+            self.assertEqual(json.loads(diag_log_1[0])["status"], "ok")
+            self.assertEqual(json.loads(diag_log_1[0])["controls"], 4)
 
             # 2. Localized zh-CN WKWebView tree with 垂直滚动条/水平滚动条 (non-ScrollBar type)
             #    must filter scrollbars and still trigger `--agent --web`.
@@ -336,7 +465,11 @@ class IosScreenWebControlsTest(unittest.TestCase):
             )
             self.assertEqual(done2.returncode, 0, done2.stderr)
             self.assertIn("375x667 points", done2.stdout)
+            self.assertIn("AXe --agent --web unavailable (rc=64)", done2.stdout)
             self.assertTrue((out2 / "02.png").is_file())
+            diag_log_2 = (out2 / "axe-web-diag.log").read_text(encoding="utf-8").strip().splitlines()
+            self.assertEqual(json.loads(diag_log_2[0])["status"], "exec_error")
+            self.assertEqual(json.loads(diag_log_2[0])["rc"], 64)
 
 
 if __name__ == "__main__":

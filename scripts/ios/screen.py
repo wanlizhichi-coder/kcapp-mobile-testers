@@ -18,12 +18,17 @@ def run(*a, timeout=60):
     return subprocess.run(list(a), capture_output=True, text=True, timeout=timeout).stdout
 
 
-def run_checked(*a, timeout=25):
+def run_checked_detail(*a, timeout=25):
     try:
         proc = subprocess.run(list(a), capture_output=True, text=True, timeout=timeout, check=False)
-    except (subprocess.SubprocessError, OSError):
-        return None
-    return proc.stdout if proc.returncode == 0 else None
+    except (subprocess.SubprocessError, OSError) as exc:
+        return -1, "", type(exc).__name__
+    return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+
+def run_checked(*a, timeout=25):
+    rc, stdout, _stderr = run_checked_detail(*a, timeout=timeout)
+    return stdout if rc == 0 else None
 
 
 def walk(n, acc):
@@ -109,14 +114,21 @@ def has_webview(n):
     return has_webview(n.get("children") or [])
 
 
+def _as_dict(value):
+    return value if isinstance(value, dict) else {}
+
+
 def parse_web_rows(envelope):
     """Extract hosted WKWebView (`w*`) control rows from an AXe `--agent --web` JSON envelope."""
     if not isinstance(envelope, dict) or envelope.get("didError"):
         return [], None
-    capture = (envelope.get("data") or {}).get("capture")
+    data = _as_dict(envelope.get("data"))
+    capture = data.get("capture")
     if not isinstance(capture, dict):
         return [], None
-    targets = capture.get("targets") or []
+    targets = capture.get("targets")
+    if not isinstance(targets, list):
+        targets = []
     rows = []
     for raw in targets:
         if not isinstance(raw, str):
@@ -145,45 +157,195 @@ def parse_web_rows(envelope):
     return rows, next_page
 
 
-def fetch_web_controls(udid, runner=run_checked, max_pages=2):
-    """Query AXe `--agent --web` for WKWebView controls, falling back cleanly if unsupported."""
-    out = runner(
+def _extract_error_code(envelope):
+    if not isinstance(envelope, dict):
+        return ""
+    err = envelope.get("error")
+    if isinstance(err, dict):
+        code = str(err.get("code") or "").strip()
+        if code:
+            return code
+    cache = _as_dict(envelope.get("data")).get("cache")
+    if isinstance(cache, dict):
+        reason = str(cache.get("reason") or "").strip()
+        if reason:
+            return reason
+    return ""
+
+
+def _parse_json_dict(raw):
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def fetch_web_controls_with_diag(udid, runner=None, max_pages=2):
+    """Query AXe `--agent --web` for WKWebView controls and return `(controls, diag)`.
+
+    `diag` records structured non-sensitive transport/AXe status so callers can distinguish
+    an AXe/broker failure from a healthy empty accessibility tree.
+    """
+    cmd = (
         "axe", "describe-ui", "--agent", "--web", "--view", "full",
         "--row-limit", "64", "--udid", udid,
     )
-    if not out:
-        return []
-    try:
-        envelope = json.loads(out)
-    except json.JSONDecodeError:
-        return []
+    if runner is None:
+        rc, out, stderr = run_checked_detail(*cmd)
+    else:
+        res = runner(*cmd)
+        if isinstance(res, tuple) and len(res) == 3:
+            rc, out, stderr = res
+        elif res is None:
+            rc, out, stderr = 1, "", ""
+        else:
+            rc, out, stderr = 0, str(res), ""
+
+    diag = {
+        "status": "empty",
+        "rc": rc,
+        "error_code": "",
+        "web_failure": "",
+        "controls": 0,
+        "targets": 0,
+        "pages_truncated": False,
+    }
+    envelope = _parse_json_dict(out)
+    if envelope is None:
+        diag["status"] = "exec_error" if rc != 0 else "invalid_json"
+        if stderr:
+            first_line = " ".join(stderr.strip().splitlines()[:1])[:120]
+            if first_line:
+                diag["stderr_hint"] = first_line
+        return [], diag
+
+    if envelope.get("didError"):
+        diag["status"] = "axe_error"
+        diag["error_code"] = _extract_error_code(envelope) or "unknown"
+        return [], diag
+
+    if rc != 0:
+        diag["status"] = "exec_error"
+        diag["error_code"] = _extract_error_code(envelope)
+        return [], diag
+
+    data_obj = envelope.get("data")
+    capture = data_obj.get("capture") if isinstance(data_obj, dict) else None
+    if not isinstance(capture, dict):
+        diag["status"] = "invalid_json"
+        return [], diag
+
+    web_content = capture.get("webContent")
+    if isinstance(web_content, dict):
+        wf = str(web_content.get("failure") or "").strip()
+        if wf:
+            diag["web_failure"] = wf
+    targets = capture.get("targets")
+    diag["targets"] = len(targets) if isinstance(targets, list) else 0
+
     rows, next_page = parse_web_rows(envelope)
     pages_fetched = 1
     while next_page and pages_fetched < max_pages:
         snapshot_id, offset = next_page
-        more = runner(
+        page_cmd = (
             "axe", "describe-ui", "--agent", "--web", "--view", "full",
             "--snapshot-id", snapshot_id, "--row-offset", str(offset),
             "--row-limit", "64", "--udid", udid,
         )
-        if not more:
-            break
-        try:
-            env_more = json.loads(more)
-        except json.JSONDecodeError:
+        if runner is None:
+            p_rc, more, _ = run_checked_detail(*page_cmd)
+            if p_rc != 0 or not more:
+                diag["pages_truncated"] = True
+                break
+        else:
+            p_res = runner(*page_cmd)
+            if isinstance(p_res, tuple) and len(p_res) == 3:
+                p_rc, more, _ = p_res
+                if p_rc != 0 or not more:
+                    diag["pages_truncated"] = True
+                    break
+            elif not p_res:
+                diag["pages_truncated"] = True
+                break
+            else:
+                more = str(p_res)
+        env_more = _parse_json_dict(more)
+        if env_more is None or env_more.get("didError"):
+            diag["pages_truncated"] = True
             break
         more_rows, next_page = parse_web_rows(env_more)
         if not more_rows:
             break
         rows.extend(more_rows)
         pages_fetched += 1
+
     deduped, seen = [], set()
     for item in rows:
         key = (item[0], item[1], item[2], item[3])
         if key not in seen:
             seen.add(key)
             deduped.append(item)
-    return deduped
+
+    diag["controls"] = len(deduped)
+    if deduped:
+        diag["status"] = "ok"
+    elif diag["web_failure"]:
+        diag["status"] = "web_failure"
+    else:
+        diag["status"] = "empty"
+    return deduped, diag
+
+
+def fetch_web_controls(udid, runner=run_checked, max_pages=2):
+    """Query AXe `--agent --web` for WKWebView controls, falling back cleanly if unsupported."""
+    controls, _diag = fetch_web_controls_with_diag(udid, runner=runner, max_pages=max_pages)
+    return controls
+
+
+def format_web_diag_note(diag):
+    """Return a concise stdout note only when AXe `--agent --web` itself errored or failed."""
+    if not isinstance(diag, dict):
+        return None
+    status = diag.get("status")
+    if status in ("ok", "empty"):
+        return None
+    if status == "axe_error":
+        detail = f"error={diag.get('error_code') or 'unknown'}"
+    elif status == "web_failure":
+        detail = f"web_failure={diag.get('web_failure') or 'unknown'}"
+    elif status == "exec_error":
+        code = diag.get("error_code")
+        detail = f"rc={diag.get('rc')}, error={code}" if code else f"rc={diag.get('rc')}"
+    else:
+        detail = str(status or "unknown")
+    return (
+        f"note: AXe --agent --web unavailable ({detail}); "
+        "only native UIKit elements are listed (do not assume VoiceOver is broken without manual verification)"
+    )
+
+
+def record_web_diag(out_dir, nn, diag):
+    """Append one compact, non-sensitive diagnostic line inside the encrypted results folder."""
+    if not isinstance(diag, dict):
+        return
+    entry = {
+        "screen": str(nn),
+        "status": diag.get("status", ""),
+        "rc": diag.get("rc", 0),
+        "error_code": diag.get("error_code", ""),
+        "web_failure": diag.get("web_failure", ""),
+        "controls": diag.get("controls", 0),
+        "targets": diag.get("targets", 0),
+        "pages_truncated": bool(diag.get("pages_truncated", False)),
+    }
+    try:
+        with (Path(out_dir) / "axe-web-diag.log").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, ensure_ascii=True, sort_keys=True) + "\n")
+    except OSError:
+        pass
 
 
 def format_web_control_lines(web_controls):
@@ -242,10 +404,17 @@ def main(argv=None):
         print(f'- {name} "{(label or value)[:70]}"{extra} centre=({cx},{cy})')
     unnamed_web = []
     if count_native_interactive(tree, wpt, hpt) == 0 or has_webview(tree):
-        web_controls = fetch_web_controls(udid)
-        web_lines, unnamed_web = format_web_control_lines(web_controls)
-        for line in web_lines:
-            print(line)
+        try:
+            web_controls, web_diag = fetch_web_controls_with_diag(udid)
+            record_web_diag(out, nn, web_diag)
+            web_lines, unnamed_web = format_web_control_lines(web_controls)
+            for line in web_lines:
+                print(line)
+            diag_note = format_web_diag_note(web_diag)
+            if diag_note:
+                print(diag_note)
+        except Exception:
+            pass
     try:
         check = a11y.ios(tree, wpt, hpt)
         if check:
