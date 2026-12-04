@@ -29,7 +29,7 @@ Android
 - Tap: `adb shell input tap X Y` - Swipe/scroll: `adb shell input swipe X1 Y1 X2 Y2 400`
 - Back: `adb shell input keyevent KEYCODE_BACK` - Type: `python3 scripts/android/type.py "text"`
 iOS
-- See the screen: `python3 scripts/ios/screen.py results/<persona> <NN>` (positions in points).
+- See the screen: `python3 scripts/ios/screen.py results/<persona> <NN>` (positions in points; WKWebView controls also appear as `- web ... [wN]` rows).
 - `bash scripts/ios/gesture.sh tap X Y | scroll down | back | dismiss-sheet | enter | relaunch`
 - Type: `python3 scripts/ios/type.py "text"` (tap the field first). It pastes: if iOS asks to
   paste from "CoreSimulatorBridge", tap Allow Paste. That alert comes from the tool, not the app.
@@ -58,7 +58,7 @@ Web (the site in the phone's browser)
 1. **First launch & Home**: Does Home load live data (public lectures with lecturer portraits, journal card, discipline courses, news preview) cleanly without blank white screens, network errors, or overlapping notch/status bar?
 2. **The persona's goal** (`personas.json` -> `goal`).
 3. **Layout on THIS device**:
-   - Cut-off text, broken line wrapping, or ellipsis clipping on lecture cards, the 「期刊查询」 card (`Nature Communications` / `ISSN 2041-1723 示例` / `1区 | Q1 | 14.7`), and course rows.
+   - Cut-off text, broken line wrapping, or ellipsis clipping on lecture cards, the 「期刊查询」 card (`Nature Communications` / `ISSN 2041-1723 示例` / `1区 | Q1 | 18.1`), and course rows.
    - Floating bottom tab bar (`首页 / 课程 / 发现 / 积分 / 我的`) overlapping page bottom content or iOS home indicator / Android nav bar.
    - Large text sizes (1.3x / 200% / iOS Accessibility sizes), tablet/wide-screen proportions, and dark-mode contrast.
    - Any horizontal overflow / sideways scrolling on mobile screens.
