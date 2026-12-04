@@ -163,6 +163,69 @@ class IosScreenWebControlsTest(unittest.TestCase):
         )
         self.assertEqual(unnamed, ["w4"])
 
+    def test_is_scrollbar_handles_english_and_zh_cn_labels(self):
+        self.assertTrue(ios_screen.is_scrollbar("ScrollBar", ""))
+        self.assertTrue(ios_screen.is_scrollbar("GenericElement", "垂直滚动条"))
+        self.assertTrue(ios_screen.is_scrollbar("GenericElement", "水平滚动条"))
+        self.assertTrue(ios_screen.is_scrollbar("Group", "vertical scroll bar, 9 pages"))
+        self.assertFalse(ios_screen.is_scrollbar("Button", "首页"))
+        self.assertFalse(ios_screen.is_scrollbar("StaticText", "期刊查询"))
+
+    def test_count_native_interactive_ignores_scrollbars_text_and_keyboards(self):
+        zh_webview_tree = [
+            {
+                "type": "Application",
+                "AXLabel": "刊创",
+                "frame": {"x": 0, "y": 0, "width": 375, "height": 667},
+                "children": [
+                    {
+                        "type": "GenericElement",
+                        "AXLabel": "垂直滚动条",
+                        "AXValue": "0%",
+                        "frame": {"x": 369, "y": 40, "width": 6, "height": 500},
+                    },
+                    {
+                        "type": "GenericElement",
+                        "AXLabel": "水平滚动条",
+                        "AXValue": "0%",
+                        "frame": {"x": 0, "y": 650, "width": 375, "height": 6},
+                    },
+                    {
+                        "type": "StaticText",
+                        "AXLabel": "静态提示",
+                        "frame": {"x": 20, "y": 100, "width": 120, "height": 20},
+                    },
+                    {
+                        "type": "Group",
+                        "role_description": "键盘",
+                        "frame": {"x": 0, "y": 420, "width": 375, "height": 247},
+                        "children": [
+                            {
+                                "type": "Button",
+                                "AXLabel": "a",
+                                "frame": {"x": 10, "y": 450, "width": 32, "height": 42},
+                            }
+                        ],
+                    },
+                ],
+            }
+        ]
+        self.assertEqual(ios_screen.count_native_interactive(zh_webview_tree, 375, 667), 0)
+        native_alert = [
+            {
+                "type": "Application",
+                "frame": {"x": 0, "y": 0, "width": 375, "height": 667},
+                "children": [
+                    {
+                        "type": "Button",
+                        "AXLabel": "好",
+                        "frame": {"x": 120, "y": 320, "width": 135, "height": 44},
+                    }
+                ],
+            }
+        ]
+        self.assertEqual(ios_screen.count_native_interactive(native_alert, 375, 667), 1)
+
     def test_agent_brief_uses_updated_nature_communications_if(self):
         brief = (ROOT / "AGENT_BRIEF.md").read_text(encoding="utf-8")
         self.assertIn("1区 | Q1 | 18.1", brief)
@@ -218,7 +281,49 @@ class IosScreenWebControlsTest(unittest.TestCase):
             self.assertIn('- web button "《用户服务协议》" [w4]', done1.stdout)
             self.assertNotIn("Native Ignored", done1.stdout)
 
-            # 2. Fallback path: older AXe rejects `--agent --web` -> screen.py still succeeds cleanly
+            # 2. Localized zh-CN WKWebView tree with 垂直滚动条/水平滚动条 (non-ScrollBar type)
+            #    must filter scrollbars and still trigger `--agent --web`.
+            zh_native = tmp / "zh_native.json"
+            zh_native.write_text(
+                json.dumps([
+                    {
+                        "type": "Application",
+                        "AXLabel": "刊创",
+                        "frame": {"x": 0, "y": 0, "width": 375, "height": 667},
+                        "children": [
+                            {
+                                "type": "GenericElement",
+                                "AXLabel": "垂直滚动条",
+                                "AXValue": "0%",
+                                "frame": {"x": 369, "y": 40, "width": 6, "height": 400},
+                            },
+                            {
+                                "type": "GenericElement",
+                                "AXLabel": "水平滚动条",
+                                "AXValue": "0%",
+                                "frame": {"x": 0, "y": 650, "width": 375, "height": 6},
+                            },
+                        ],
+                    }
+                ]),
+                encoding="utf-8",
+            )
+            out_zh = tmp / "out_zh"
+            zh_env = dict(base_env, FAKE_NATIVE=str(zh_native))
+            done_zh = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/ios/screen.py"), str(out_zh), "03"],
+                cwd=ROOT,
+                env=zh_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(done_zh.returncode, 0, done_zh.stderr)
+            self.assertNotIn("滚动条", done_zh.stdout)
+            self.assertIn('- web button "搜索" [w1]', done_zh.stdout)
+            self.assertIn('- web field "手机号" value "1380000" [w2]', done_zh.stdout)
+
+            # 3. Fallback path: older AXe rejects `--agent --web` -> screen.py still succeeds cleanly
             out2 = tmp / "out2"
             fail_env = dict(base_env, FAKE_AXE_AGENT_FAIL="1")
             done2 = subprocess.run(

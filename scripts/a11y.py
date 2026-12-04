@@ -53,10 +53,90 @@ def _name(n):
     return ""
 
 
+def _clean_text(s):
+    return " ".join((s or "").split())
+
+
+def build_parent_map(root):
+    return {child: parent for parent in root.iter("node") for child in parent if child.tag == "node"}
+
+
+def edit_label(n, parents):
+    """Resolve an accessible label for an EditText whose own text/content-desc is empty.
+
+    Chromium WebView exposes HTML <input aria-label> on the enclosing input wrapper View
+    and drops AccessibilityNodeInfo.hintText from `uiautomator dump` XML. Strictly limited
+    to EditText nodes wrapped tightly by a single-field non-clickable container so genuinely
+    unlabeled buttons, icons, or standalone EditText controls are never masked.
+    """
+    if not n.get("class", "").endswith("EditText"):
+        return ""
+    own = _clean_text(n.get("text")) or _clean_text(n.get("content-desc"))
+    if own:
+        return own
+    eb = _bounds(n)
+    if not eb:
+        return ""
+    ex1, ey1, ex2, ey2 = eb
+    ew, eh = ex2 - ex1, ey2 - ey1
+    if ew <= 0 or eh <= 0:
+        return ""
+    tight_ancestors = []
+    cur = parents.get(n)
+    for _ in range(3):
+        if cur is None or cur.tag != "node":
+            break
+        if (
+            cur.get("clickable") == "true"
+            or cur.get("long-clickable") == "true"
+            or cur.get("checkable") == "true"
+        ):
+            break
+        ab = _bounds(cur)
+        if not ab:
+            break
+        ax1, ay1, ax2, ay2 = ab
+        aw, ah = ax2 - ax1, ay2 - ay1
+        encloses = ax1 <= ex1 + 8 and ay1 <= ey1 + 8 and ax2 >= ex2 - 8 and ay2 >= ey2 - 8
+        vpad_limit = max(24, eh // 2)
+        tight = (
+            encloses
+            and ah <= eh * 1.6
+            and aw <= ew * 1.35
+            and (ey1 - ay1) <= vpad_limit
+            and (ay2 - ey2) <= vpad_limit
+        )
+        if not tight:
+            break
+        tight_ancestors.append(cur)
+        cur = parents.get(cur)
+    # Pass 1: explicit ARIA label on enclosing wrapper View (e.g. <uni-input aria-label="...">).
+    for anc in tight_ancestors:
+        label = _clean_text(anc.get("text")) or _clean_text(anc.get("content-desc"))
+        if label:
+            return label
+    # Pass 2: inline placeholder TextView positioned inside the same EditText bounds.
+    for anc in tight_ancestors:
+        for sib in anc:
+            if sib is n or sib.tag != "node":
+                continue
+            if not sib.get("class", "").endswith("TextView") or sib.get("clickable") == "true":
+                continue
+            sb = _bounds(sib)
+            if not sb:
+                continue
+            if sb[0] >= ex1 - 12 and sb[1] >= ey1 - 12 and sb[2] <= ex2 + 12 and sb[3] <= ey2 + 12:
+                label = _clean_text(sib.get("text")) or _clean_text(sib.get("content-desc"))
+                if label:
+                    return label
+    return ""
+
+
 def android(root, density, w, h):
     """root: <hierarchy> element of `uiautomator dump`; density: dpi from `wm density`; w, h: screen in pixels."""
     noname, small, seen = [], [], set()
     screen = (0, 0, w, h)
+    parents = build_parent_map(root)
 
     def visit(n, scrolls):
         b = _bounds(n)
@@ -68,7 +148,7 @@ def android(root, density, w, h):
             if x2 > x1 and y2 > y1 and (b, "a") not in seen:
                 seen.add((b, "a"))
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-                name = _name(n)
+                name = _name(n) or edit_label(n, parents)
                 big = (x2 - x1) * (y2 - y1) > 0.4 * w * h
                 if not name and not big:
                     noname.append((cx, cy))
@@ -107,6 +187,16 @@ def _ios_name(n):
     return ""
 
 
+def _ios_is_keyboard(n, kind):
+    if "Keyboard" in kind or kind == "Key":
+        return True
+    for key in ("type", "role_description", "AXRoleDescription"):
+        val = str(n.get(key) or "").strip().lower()
+        if "keyboard" in val or "键盘" in val or val in ("key", "按键"):
+            return True
+    return False
+
+
 def ios(tree, wpt, hpt):
     """tree: JSON of `axe describe-ui`; wpt, hpt: screen size in points."""
     noname, small, seen = [], [], set()
@@ -120,7 +210,7 @@ def ios(tree, wpt, hpt):
         if not isinstance(n, dict):
             return
         kind = _ios_kind(n)
-        if "Keyboard" in kind or kind == "Key":
+        if _ios_is_keyboard(n, kind):
             return
         f = n.get("frame") or {}
         box = None

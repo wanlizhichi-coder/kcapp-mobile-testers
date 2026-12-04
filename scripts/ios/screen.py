@@ -40,6 +40,63 @@ def walk(n, acc):
     walk(n.get("children") or [], acc)
 
 
+def is_scrollbar(kind, label):
+    """True for native UIKit / WKWebView scroll indicator nodes in English or zh-CN."""
+    k = (kind or "").lower()
+    l = (label or "").lower()
+    return (
+        k == "scrollbar"
+        or "scroll bar" in k
+        or "scrollbar" in k
+        or "滚动条" in k
+        or "scroll bar" in l
+        or "scrollbar" in l
+        or "滚动条" in l
+    )
+
+
+def _is_keyboard_node(n):
+    for key in ("type", "role_description", "AXRoleDescription"):
+        val = str(n.get(key) or "").strip().lower()
+        if "keyboard" in val or "键盘" in val or val in ("key", "按键"):
+            return True
+    return False
+
+
+def count_native_interactive(tree, wpt, hpt):
+    """Count on-screen native interactive UIKit controls, ignoring scrollbars and keyboards."""
+    seen = set()
+
+    def visit(n):
+        if isinstance(n, list):
+            for c in n:
+                visit(c)
+            return
+        if not isinstance(n, dict):
+            return
+        if _is_keyboard_node(n):
+            return
+        f = n.get("frame") or {}
+        label = (n.get("AXLabel") or n.get("title") or "").strip()
+        value = str(n.get("AXValue") or "").strip()
+        kind = (n.get("type") or n.get("role_description") or "").strip()
+        if (
+            f
+            and f.get("width", 0) > 0
+            and f.get("height", 0) > 0
+            and kind not in ("Application", "Window")
+            and not is_scrollbar(kind, label)
+            and ("Field" in kind or kind in ("TextArea", "Button", "Link", "Switch", "Cell", "Tab"))
+        ):
+            cx, cy = round(f["x"] + f["width"] / 2), round(f["y"] + f["height"] / 2)
+            if 0 <= cx <= wpt and 0 <= cy <= hpt:
+                seen.add((kind, label, value, cx, cy))
+        visit(n.get("children") or [])
+
+    visit(tree)
+    return len(seen)
+
+
 def has_webview(n):
     if isinstance(n, list):
         return any(has_webview(c) for c in n)
@@ -173,20 +230,18 @@ def main(argv=None):
     raw.unlink()
     print(f"screenshot: {out}/{nn}.png ({wpt}x{round(hpt)} points; positions on the image = positions to tap)")
     seen = set()
-    native_count = 0
     for kind, label, value, f in els:
-        if kind in ("Application", "Window", "ScrollBar") or f.get("width", 0) <= 0:
+        if kind in ("Application", "Window") or is_scrollbar(kind, label) or f.get("width", 0) <= 0:
             continue
         cx, cy = round(f["x"] + f["width"] / 2), round(f["y"] + f["height"] / 2)
         if not (0 <= cx <= wpt and 0 <= cy <= hpt) or (label, value, cx, cy) in seen:
             continue
         seen.add((label, value, cx, cy))
-        native_count += 1
         name = "field" if "Field" in kind or kind == "TextArea" else ("button" if kind in ("Button", "Link", "Switch", "Cell", "Tab") else "text")
         extra = f' value "{value[:40]}"' if value and value != label else ""
         print(f'- {name} "{(label or value)[:70]}"{extra} centre=({cx},{cy})')
     unnamed_web = []
-    if native_count == 0 or has_webview(tree):
+    if count_native_interactive(tree, wpt, hpt) == 0 or has_webview(tree):
         web_controls = fetch_web_controls(udid)
         web_lines, unnamed_web = format_web_control_lines(web_controls)
         for line in web_lines:

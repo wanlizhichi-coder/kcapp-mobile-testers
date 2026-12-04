@@ -21,6 +21,7 @@ def adb(*a, raw=False):
 def elements(root, w, h):
     """Visible elements of a uiautomator tree, one formatted line each, in real screen pixels."""
     out = []
+    parents = a11y.build_parent_map(root)
     for n in root.iter("node"):
         text = " ".join((n.get("text") or "").split())
         desc = " ".join((n.get("content-desc") or "").split())
@@ -34,8 +35,9 @@ def elements(root, w, h):
         cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
         if not (0 <= cx <= w and 0 <= cy <= h):
             continue
+        label = text or desc or (a11y.edit_label(n, parents) if edit else "")
         kind = "field" if edit else ("button" if n.get("clickable") == "true" else "text")
-        out.append(f'- {kind} "{(text or desc)[:70]}" centre=({cx},{cy})')
+        out.append(f'- {kind} "{label[:70]}" centre=({cx},{cy})')
     return out
 
 

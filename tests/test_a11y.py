@@ -78,6 +78,49 @@ class AndroidCheck(unittest.TestCase):
         line = a11y.android(ET.fromstring(f"<hierarchy>{nodes}</hierarchy>"), 160, 1080, 2400)
         self.assertIn("6 controls with no name at (20,30) (120,30) (220,30) (320,30) and 2 more", line)
 
+    def test_edit_text_resolves_tight_wrapper_label_without_masking_unlabeled_controls(self):
+        xml = """<hierarchy rotation="0">
+          <node class="android.view.View" text="手机号" clickable="false" bounds="[946,604][1614,702]">
+            <node class="android.view.View" text="" clickable="false" bounds="[980,606][1580,698]">
+              <node class="android.widget.TextView" text="请输入 11 位手机号" clickable="false" bounds="[980,630][1580,674]" />
+              <node class="android.widget.EditText" text="" content-desc="" clickable="true" bounds="[980,606][1580,698]" />
+            </node>
+          </node>
+          <node class="android.view.View" text="输入完整刊名或 ISSN" clickable="false" bounds="[414,208][1984,304]">
+            <node class="android.view.View" text="" clickable="false" bounds="[414,208][1984,304]">
+              <node class="android.widget.TextView" text="输入刊名或 ISSN" clickable="false" bounds="[414,236][1984,276]" />
+              <node class="android.view.View" text="" clickable="false" bounds="[414,208][1984,304]">
+                <node class="android.widget.EditText" text="" content-desc="" clickable="true" bounds="[414,208][1984,304]" />
+              </node>
+            </node>
+          </node>
+          <node class="android.view.View" text="" clickable="false" bounds="[100,400][700,500]">
+            <node class="android.widget.TextView" text="搜索关键词" clickable="false" bounds="[120,420][680,480]" />
+            <node class="android.widget.EditText" text="" content-desc="" clickable="true" bounds="[100,400][700,500]" />
+          </node>
+          <node class="android.view.View" text="表单区域" clickable="false" bounds="[0,800][1000,1500]">
+            <node class="android.widget.EditText" text="" content-desc="" clickable="true" bounds="[100,900][600,1000]" />
+          </node>
+          <node class="android.view.View" text="Header" clickable="false" bounds="[100,1100][220,1220]">
+            <node class="android.widget.ImageButton" text="" content-desc="" clickable="true" bounds="[110,1110][210,1210]" />
+          </node>
+        </hierarchy>"""
+        root = ET.fromstring(xml)
+        parents = a11y.build_parent_map(root)
+        edits = [n for n in root.iter("node") if n.get("class") == "android.widget.EditText"]
+        self.assertEqual(
+            [a11y.edit_label(e, parents) for e in edits],
+            ["手机号", "输入完整刊名或 ISSN", "搜索关键词", ""],
+        )
+        line = a11y.android(root, 320, 2560, 1600)
+        # Wrapped EditTexts resolve their labels (even when small-target check still runs on 46dp);
+        # standalone EditText in large container & unlabeled ImageButton are still flagged as unnamed.
+        self.assertEqual(
+            line,
+            'accessibility check (confirm on the screenshot): 2 controls with no name at (350,950) (160,1160); '
+            '1 touch target under 48 dp: "手机号" 300x46 dp at (1280,652)',
+        )
+
 
 class IosCheck(unittest.TestCase):
     def test_full_line(self):
@@ -87,6 +130,18 @@ class IosCheck(unittest.TestCase):
 
     def test_keyboard_keys_are_ignored(self):
         self.assertNotIn("(18,481)", a11y.ios(IOS_SCREEN, 375, 667))
+
+    def test_localized_zh_cn_keyboard_keys_are_ignored(self):
+        zh_kbd = ios_app(
+            {
+                "type": "Group",
+                "role_description": "键盘",
+                "frame": {"x": 0, "y": 450, "width": 375, "height": 217},
+                "children": [button("q", 3, 460, 31, 42)],
+            },
+            button("w", 40, 460, 31, 42, role_description="按键"),
+        )
+        self.assertIsNone(a11y.ios(zh_kbd, 375, 667))
 
     def test_button_cut_by_a_scroll_view_is_ignored(self):
         self.assertIsNone(a11y.ios(ios_app({"type": "ScrollView", "frame": {"x": 0, "y": 400, "width": 375, "height": 200},

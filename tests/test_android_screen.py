@@ -84,6 +84,19 @@ class AndroidScreenElements(unittest.TestCase):
             ['- button "Open menu" centre=(100,50)'],
         )
 
+    def test_edit_text_inherits_wrapper_aria_label_and_keeps_standalone_unnamed(self):
+        xml = """<hierarchy>
+          <node class="android.view.View" text="手机号" clickable="false" bounds="[100,600][700,700]">
+            <node class="android.view.View" text="" clickable="false" bounds="[120,604][680,696]">
+              <node class="android.widget.EditText" text="" content-desc="" clickable="true" bounds="[120,604][680,696]" />
+            </node>
+          </node>
+          <node class="android.widget.EditText" text="" content-desc="" clickable="true" bounds="[100,800][700,900]" />
+        </hierarchy>"""
+        lines = android_screen.elements(ET.fromstring(xml), 1080, 2400)
+        self.assertIn('- field "手机号" centre=(400,650)', lines)
+        self.assertIn('- field "" centre=(400,850)', lines)
+
     @unittest.skipUnless(HAS_PIL, "Pillow is not installed")
     def test_cli_with_stub_adb(self):
         with tempfile.TemporaryDirectory() as td:
