@@ -330,6 +330,14 @@ jobs:
           sudo iptables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
           sudo ip6tables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
 
+      # Disable guest Vulkan explicitly in advancedFeatures.ini as well as via CLI flags;
+      # Android Emulator 37.x with -gpu swiftshader_indirect still advertises SwiftShader Vulkan
+      # to API 34 guests unless advancedFeatures.ini overrides it.
+      - name: Configure emulator graphics features
+        run: |
+          mkdir -p "$HOME/.android"
+          printf 'Vulkan = off\nGLDirectMem = on\n' > "$HOME/.android/advancedFeatures.ini"
+
       - name: Emulator + agent
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -371,6 +379,16 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -camera-back none -camera-front none -no-snapshot -noaudio -no-boot-anim -dns-server 127.0.0.1
           script: bash scripts/android/run_agent.sh
+
+      # Host-only exit diagnostics (memory, disk, kernel OOM/segfault, crashpad report count);
+      # never prints app text, screenshots, or credentials.
+      - name: Emulator exit diagnostics
+        if: always()
+        run: |
+          free -m || true
+          df -h / || true
+          sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|oom-killer|killed process|qemu-system|segfault|general protection' | tail -n 15 || true
+          find /tmp/android-runner -maxdepth 3 -name '*.dmp' -printf '%f %s\n' 2>/dev/null | head -n 10 || true
 
       # Counts, durations, hashes and step ids only: no text of the app, no typed text
       - name: Replays, public (replay_traces)
