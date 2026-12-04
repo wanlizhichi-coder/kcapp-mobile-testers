@@ -1,0 +1,245 @@
+"""Tests for Capacitor 6 iOS MainViewController wiring, swipe-back, Dynamic Type, and a11y."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+IOS_APP_DIR = REPO_ROOT / "cap-shell" / "ios" / "App"
+MAIN_VC_SWIFT = IOS_APP_DIR / "App" / "MainViewController.swift"
+MAIN_STORYBOARD = IOS_APP_DIR / "App" / "Base.lproj" / "Main.storyboard"
+PBXPROJ = IOS_APP_DIR / "App.xcodeproj" / "project.pbxproj"
+
+
+def _extract_swift_triple_quoted(source: str, marker: str) -> str:
+    idx = source.index(marker)
+    start = source.index('"""', idx) + 3
+    end = source.index('"""', start)
+    return source[start:end]
+
+
+class CapShellIosMainViewControllerTest(unittest.TestCase):
+    def test_storyboard_and_pbxproj_wire_main_view_controller(self) -> None:
+        self.assertTrue(MAIN_VC_SWIFT.is_file(), f"Missing {MAIN_VC_SWIFT}")
+        self.assertTrue(MAIN_STORYBOARD.is_file(), f"Missing {MAIN_STORYBOARD}")
+        self.assertTrue(PBXPROJ.is_file(), f"Missing {PBXPROJ}")
+
+        # Verify Main.storyboard is valid XML and points initial VC to MainViewController in App module
+        root = ET.parse(MAIN_STORYBOARD).getroot()
+        vcs = list(root.iter("viewController"))
+        self.assertEqual(len(vcs), 1)
+        vc = vcs[0]
+        self.assertEqual(vc.attrib.get("customClass"), "MainViewController")
+        self.assertEqual(vc.attrib.get("customModule"), "App")
+        self.assertEqual(vc.attrib.get("customModuleProvider"), "target")
+
+        # Verify project.pbxproj registers MainViewController.swift in FileRef, BuildFile, Group, and Sources
+        pbx = PBXPROJ.read_text(encoding="utf-8")
+        self.assertIn("/* MainViewController.swift in Sources */", pbx)
+        self.assertIn("/* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift;", pbx)
+        self.assertEqual(pbx.count("MainViewController.swift in Sources"), 2)
+        self.assertGreaterEqual(pbx.count("504EC31A1FED79650016851F /* MainViewController.swift */"), 3)
+
+        # On macOS, validate pbxproj syntax via plutil -lint
+        plutil = shutil.which("plutil")
+        if plutil:
+            proc = subprocess.run([plutil, "-lint", str(PBXPROJ)], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, f"plutil -lint failed:\n{proc.stdout}\n{proc.stderr}")
+
+    def test_swift_syntax_and_required_ios_capabilities(self) -> None:
+        src = MAIN_VC_SWIFT.read_text(encoding="utf-8")
+        self.assertIn("class MainViewController: CAPBridgeViewController", src)
+        self.assertIn("allowsBackForwardNavigationGestures = true", src)
+        self.assertIn("UIScreenEdgePanGestureRecognizer", src)
+        self.assertIn("edgePan.edges = .left", src)
+        self.assertIn("if #available(iOS 16.4, *)", src)
+        self.assertIn("wv.isInspectable = true", src)
+        self.assertIn("UIContentSizeCategory.didChangeNotification", src)
+        self.assertIn("traitCollectionDidChange", src)
+        self.assertIn("UIAccessibility.post(notification: .layoutChanged", src)
+        self.assertIn("en_US_POSIX", src)
+
+        swiftc = shutil.which("swiftc")
+        if swiftc:
+            proc = subprocess.run(
+                [swiftc, "-parse", str(MAIN_VC_SWIFT)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"swiftc -parse failed:\n{proc.stdout}\n{proc.stderr}")
+
+        xcrun = shutil.which("xcrun")
+        if xcrun:
+            sdk_proc = subprocess.run(
+                [xcrun, "--sdk", "iphonesimulator", "--show-sdk-path"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if sdk_proc.returncode == 0 and sdk_proc.stdout.strip():
+                sdk_path = sdk_proc.stdout.strip()
+                import tempfile
+                with tempfile.TemporaryDirectory(prefix="cap-ios-tc-") as tmp:
+                    stub = Path(tmp) / "CapStub.swift"
+                    stub.write_text(
+                        "import UIKit\nimport WebKit\n"
+                        "@objc open class CAPBridgeViewController: UIViewController {\n"
+                        "    public var webView: WKWebView?\n"
+                        "    open func capacitorDidLoad() {}\n"
+                        "}\n",
+                        encoding="utf-8",
+                    )
+                    mod = subprocess.run(
+                        [
+                            xcrun, "--sdk", "iphonesimulator", "swiftc",
+                            "-target", "arm64-apple-ios13.0-simulator",
+                            "-sdk", sdk_path,
+                            "-emit-module", "-module-name", "Capacitor",
+                            "-emit-module-path", str(Path(tmp) / "Capacitor.swiftmodule"),
+                            str(stub),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(mod.returncode, 0, f"Capacitor stub module build failed:\n{mod.stderr}")
+                    tc = subprocess.run(
+                        [
+                            xcrun, "--sdk", "iphonesimulator", "swiftc",
+                            "-typecheck",
+                            "-target", "arm64-apple-ios13.0-simulator",
+                            "-sdk", sdk_path,
+                            "-I", tmp,
+                            str(MAIN_VC_SWIFT),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(tc.returncode, 0, f"iOS Simulator swiftc -typecheck failed:\n{tc.stdout}\n{tc.stderr}")
+
+    def test_embedded_dynamic_type_and_swipe_back_js_behavior(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available in PATH")
+
+        src = MAIN_VC_SWIFT.read_text(encoding="utf-8")
+        # Extract the raw JS template from dynamicTypeBootstrapScript (unescape Swift \\d / \\.)
+        dt_script = _extract_swift_triple_quoted(src, "static let dynamicTypeBootstrapScript")
+        dt_script = dt_script.replace("\\\\", "\\")
+
+        # Extract the swipe-back JS body and unescape Swift \\/ -> \/
+        swipe_script_raw = _extract_swift_triple_quoted(src, "static func makeSwipeBackFallbackScript")
+        swipe_script_raw = swipe_script_raw.replace("\\\\/", "\\/")
+        swipe_fn_src = re.sub(r"\(\\\(escapedStart\)\);\s*$", "", swipe_script_raw.strip())
+
+        harness = f"""
+const assert = require('node:assert/strict');
+
+// 1. Test Dynamic Type scaling script (lossless scale-up, cap, restore to 1.0, nested @media)
+const makeStyle = (init) => {{
+  const map = new Map(Object.entries(init));
+  return {{
+    get fontSize() {{ return map.get('font-size') || ''; }},
+    get lineHeight() {{ return map.get('line-height') || ''; }},
+    getPropertyPriority() {{ return ''; }},
+    setProperty(k, v) {{ map.set(k, v); }},
+    dump() {{ return Object.fromEntries(map); }},
+  }};
+}};
+
+const ruleBody = {{ style: makeStyle({{ 'font-size': '14px', 'line-height': '20px' }}) }};
+const ruleHero = {{ style: makeStyle({{ 'font-size': '40px', 'line-height': '54px' }}) }};
+const ruleNested = {{ style: makeStyle({{ 'font-size': '12px' }}) }};
+const mediaRule = {{ cssRules: [ruleNested] }};
+
+const docEl = {{
+  style: {{}},
+  attrs: {{}},
+  setAttribute(k, v) {{ this.attrs[k] = v; }},
+}};
+global.window = {{ addEventListener() {{}} }};
+global.document = {{
+  documentElement: docEl,
+  head: null,
+  styleSheets: [{{ cssRules: [ruleBody, ruleHero, mediaRule] }}],
+}};
+
+{dt_script}
+
+window.__kcApplyDynamicType(1.55);
+assert.equal(ruleBody.style.fontSize, '21.70px');
+assert.equal(ruleBody.style.lineHeight, '31.00px');
+assert.equal(ruleNested.style.fontSize, '18.60px');
+// Large heading (>=38px) must never shrink below its original base size
+assert.equal(ruleHero.style.fontSize, '40.00px');
+assert.equal(ruleHero.style.lineHeight, '54.00px');
+assert.equal(docEl.attrs['data-kc-text-scale'], '1.55');
+assert.equal(docEl.style.webkitTextSizeAdjust, '155%');
+
+// Idempotent re-apply must NOT compound scaling
+window.__kcApplyDynamicType(1.55);
+assert.equal(ruleBody.style.fontSize, '21.70px');
+assert.equal(ruleBody.style.lineHeight, '31.00px');
+
+// Scaling back to 1.0 restores exact original values
+window.__kcApplyDynamicType(1.0);
+assert.equal(ruleBody.style.fontSize, '14.00px');
+assert.equal(ruleBody.style.lineHeight, '20.00px');
+assert.equal(ruleNested.style.fontSize, '12.00px');
+
+// 2. Test swipe-back fallback logic
+const runSwipeBack = {swipe_fn_src};
+
+let backCalls = 0;
+let replaced = null;
+const setLoc = (href, histLen) => {{
+  const hashIdx = href.indexOf('#');
+  global.window.location = {{
+    href,
+    hash: hashIdx >= 0 ? href.slice(hashIdx) : '',
+    replace(u) {{ replaced = u; }},
+  }};
+  global.window.history = {{
+    length: histLen,
+    back() {{ backCalls++; }},
+  }};
+}};
+
+// Case A: Native WKWebView already navigated -> no-op (prevents double-pop)
+setLoc('capacitor://localhost/#/pages/home/index', 3);
+assert.equal(runSwipeBack('capacitor://localhost/#/pages/tools/journal'), 'native-handled');
+assert.equal(backCalls, 0);
+
+// Case B: Pushed detail page with history, native did not handle -> calls history.back()
+setLoc('capacitor://localhost/#/pages/tools/journal?q=Nature', 3);
+assert.equal(runSwipeBack('capacitor://localhost/#/pages/tools/journal?q=Nature'), 'history-back');
+assert.equal(backCalls, 1);
+
+// Case C: Pushed detail page with no history -> replaces to Home
+setLoc('capacitor://localhost/#/pages/course/detail?id=188', 1);
+assert.equal(runSwipeBack('capacitor://localhost/#/pages/course/detail?id=188'), 'home-fallback');
+assert.equal(replaced, '#/pages/home/index');
+
+// Case D: Root tab -> no-op even with history
+setLoc('capacitor://localhost/#/pages/discover/index?tab=news', 4);
+assert.equal(runSwipeBack('capacitor://localhost/#/pages/discover/index?tab=news'), 'root');
+assert.equal(backCalls, 1);
+
+console.log('IOS_CAP_SHELL_JS_OK');
+"""
+        proc = subprocess.run([node, "-e", harness], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, f"JS harness failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
+        self.assertIn("IOS_CAP_SHELL_JS_OK", proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
