@@ -130,6 +130,34 @@ class IosScreenWebControlsTest(unittest.TestCase):
         role_desc = [{"type": "Group", "AXRoleDescription": "web area"}]
         self.assertTrue(ios_screen.has_webview(role_desc))
 
+    def test_should_query_web_controls_keeps_querying_with_keyboard_accessory_bar(self):
+        # Keyboard accessory bar exposes 3 native buttons alongside WKWebView's scrollbars
+        tree_with_accessory = [
+            {
+                "type": "Application",
+                "frame": {"x": 0, "y": 0, "width": 375, "height": 667},
+                "children": [
+                    {"type": "ScrollArea", "frame": {"x": 0, "y": 0, "width": 375, "height": 667}},
+                    {"type": "Button", "AXLabel": "上一个", "frame": {"x": 10, "y": 400, "width": 44, "height": 44}},
+                    {"type": "Button", "AXLabel": "下一个", "frame": {"x": 60, "y": 400, "width": 44, "height": 44}},
+                    {"type": "Button", "AXLabel": "完成", "frame": {"x": 320, "y": 400, "width": 44, "height": 44}},
+                ],
+            }
+        ]
+        self.assertTrue(ios_screen.should_query_web_controls(tree_with_accessory, 375, 667))
+        # A full native screen with many buttons and no WebView/ScrollArea skips --web
+        native_many = [
+            {
+                "type": "Application",
+                "frame": {"x": 0, "y": 0, "width": 375, "height": 667},
+                "children": [
+                    {"type": "Button", "AXLabel": f"Btn{i}", "frame": {"x": 10, "y": 50 + i * 50, "width": 100, "height": 44}}
+                    for i in range(6)
+                ],
+            }
+        ]
+        self.assertFalse(ios_screen.should_query_web_controls(native_many, 375, 667))
+
     def test_fetch_web_controls_paginates_and_formats_unnamed_warning(self):
         calls = []
 

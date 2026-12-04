@@ -1,5 +1,7 @@
 package com.kanchuang.journaltech;
 
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.os.Bundle;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebHistoryItem;
@@ -10,9 +12,13 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
+    private static final int LIGHT_BG_COLOR = 0xFFF6F8FC;
+    private static final int DARK_BG_COLOR = 0xFF0D111A;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyInitialWebViewBackground();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -38,6 +44,20 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    private void applyInitialWebViewBackground() {
+        Bridge currentBridge = getBridge();
+        WebView webView = currentBridge != null ? currentBridge.getWebView() : null;
+        if (webView == null) {
+            return;
+        }
+        Resources res = getResources();
+        int nightFlags = (res != null && res.getConfiguration() != null)
+            ? (res.getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            : 0;
+        boolean isDark = nightFlags == Configuration.UI_MODE_NIGHT_YES;
+        webView.setBackgroundColor(isDark ? DARK_BG_COLOR : LIGHT_BG_COLOR);
     }
 
     private void passBackToSystem(OnBackPressedCallback callback) {

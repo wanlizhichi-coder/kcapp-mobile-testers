@@ -114,6 +114,31 @@ def has_webview(n):
     return has_webview(n.get("children") or [])
 
 
+def has_scroll_area(n):
+    """True when the native tree contains a WKWebView-like scroll container or scrollbar."""
+    if isinstance(n, list):
+        return any(has_scroll_area(c) for c in n)
+    if not isinstance(n, dict):
+        return False
+    kind = str(n.get("type") or n.get("role_description") or "").strip()
+    label = str(n.get("AXLabel") or n.get("title") or "").strip()
+    if kind in ("ScrollArea", "AXScrollArea", "ScrollView") or is_scrollbar(kind, label):
+        return True
+    return has_scroll_area(n.get("children") or [])
+
+
+def should_query_web_controls(tree, wpt, hpt):
+    """Decide whether to query AXe `--agent --web` for hosted WKWebView controls.
+
+    A Capacitor/WKWebView screen often exposes zero native interactive controls, or only
+    3-4 iOS keyboard accessory buttons (e.g. 上一个/下一个/完成) alongside a scroll area.
+    """
+    native_count = count_native_interactive(tree, wpt, hpt)
+    if native_count == 0 or has_webview(tree):
+        return True
+    return native_count <= 5 and has_scroll_area(tree)
+
+
 def _as_dict(value):
     return value if isinstance(value, dict) else {}
 
@@ -211,6 +236,8 @@ def fetch_web_controls_with_diag(udid, runner=None, max_pages=2):
         "web_failure": "",
         "controls": 0,
         "targets": 0,
+        "scroll_count": 0,
+        "text_count": 0,
         "pages_truncated": False,
     }
     envelope = _parse_json_dict(out)
@@ -245,6 +272,16 @@ def fetch_web_controls_with_diag(udid, runner=None, max_pages=2):
             diag["web_failure"] = wf
     targets = capture.get("targets")
     diag["targets"] = len(targets) if isinstance(targets, list) else 0
+    scroll_count = capture.get("scrollCount")
+    if isinstance(scroll_count, int):
+        diag["scroll_count"] = scroll_count
+    elif isinstance(capture.get("scroll"), list):
+        diag["scroll_count"] = len(capture["scroll"])
+    text_count = capture.get("textCount")
+    if isinstance(text_count, int):
+        diag["text_count"] = text_count
+    elif isinstance(capture.get("text"), list):
+        diag["text_count"] = len(capture["text"])
 
     rows, next_page = parse_web_rows(envelope)
     pages_fetched = 1
@@ -339,6 +376,8 @@ def record_web_diag(out_dir, nn, diag):
         "web_failure": diag.get("web_failure", ""),
         "controls": diag.get("controls", 0),
         "targets": diag.get("targets", 0),
+        "scroll_count": diag.get("scroll_count", 0),
+        "text_count": diag.get("text_count", 0),
         "pages_truncated": bool(diag.get("pages_truncated", False)),
     }
     try:
@@ -403,7 +442,7 @@ def main(argv=None):
         extra = f' value "{value[:40]}"' if value and value != label else ""
         print(f'- {name} "{(label or value)[:70]}"{extra} centre=({cx},{cy})')
     unnamed_web = []
-    if count_native_interactive(tree, wpt, hpt) == 0 or has_webview(tree):
+    if should_query_web_controls(tree, wpt, hpt):
         try:
             web_controls, web_diag = fetch_web_controls_with_diag(udid)
             record_web_diag(out, nn, web_diag)

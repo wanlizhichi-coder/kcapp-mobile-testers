@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 刊创 JOURNALTECH stylized blue & green emblem centered inside Android 12+ 66dp safe zone -->
+    <path
+        android:fillColor="#234092"
+        android:pathData="M34,36 C34,31.5 37.5,28 42,28 L66,28 C70.5,28 74,31.5 74,36 L74,40 C60,39 46,45 34,56 Z" />
+    <path
+        android:fillColor="#51A856"
+        android:pathData="M30,66 C35,51 50,41 72,39 C56,46 45,58 41,76 C35,76 30,72 30,66 Z" />
+    <path
+        android:fillColor="#234092"
+        android:pathData="M48,76 C51,60 61,50 74,44 L76,68 C76,73 72,77 67,77 L52,77 C49.5,77 47.6,76.6 48,76 Z M60,67 L67,67 L66,57 C63,60 61,63.5 60,67 Z" />
+</vector>

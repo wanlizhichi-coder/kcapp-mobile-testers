@@ -40,6 +40,22 @@ BACK_HELPER_TEST_JAVA = ANDROID_TEST_JAVA / "BackNavigationHelperTest.java"
 
 
 JAVA_STUBS: dict[str, str] = {
+    "android/content/res/Configuration.java": """
+package android.content.res;
+public class Configuration {
+    public static final int UI_MODE_NIGHT_MASK = 0x30;
+    public static final int UI_MODE_NIGHT_NO = 0x10;
+    public static final int UI_MODE_NIGHT_YES = 0x20;
+    public int uiMode = UI_MODE_NIGHT_NO;
+}
+""",
+    "android/content/res/Resources.java": """
+package android.content.res;
+public class Resources {
+    private final Configuration configuration = new Configuration();
+    public Configuration getConfiguration() { return configuration; }
+}
+""",
     "android/os/Bundle.java": """
 package android.os;
 public class Bundle {}
@@ -83,10 +99,12 @@ public class WebView {
     public boolean canGoBackValue;
     public WebBackForwardList backForwardList;
     public int goBackCalls = 0;
+    public int backgroundColor = 0;
     public final List<String> evaluatedScripts = new ArrayList<String>();
     public String getUrl() { return url; }
     public boolean canGoBack() { return canGoBackValue; }
     public void goBack() { goBackCalls++; }
+    public void setBackgroundColor(int color) { backgroundColor = color; }
     public WebBackForwardList copyBackForwardList() { return backForwardList; }
     public void evaluateJavascript(String script, ValueCallback<String> callback) {
         evaluatedScripts.add(script);
@@ -145,14 +163,17 @@ public class Bridge {
 """,
     "com/getcapacitor/BridgeActivity.java": """
 package com.getcapacitor;
+import android.content.res.Resources;
 import android.os.Bundle;
 import androidx.activity.OnBackPressedDispatcher;
 import androidx.lifecycle.LifecycleOwner;
 public class BridgeActivity implements LifecycleOwner {
     protected Bridge bridge;
+    private final Resources resources = new Resources();
     private final OnBackPressedDispatcher dispatcher = new OnBackPressedDispatcher();
     protected void onCreate(Bundle savedInstanceState) {}
     public Bridge getBridge() { return bridge; }
+    public Resources getResources() { return resources; }
     public OnBackPressedDispatcher getOnBackPressedDispatcher() { return dispatcher; }
     public void setTestBridge(Bridge b) { this.bridge = b; }
 }
@@ -321,6 +342,21 @@ public class MainActivityRuntimeHarness {
         Assert.assertEquals(2, webView.evaluatedScripts.size());
         Assert.assertEquals(5, dispatcher.systemFallbackCalls);
         Assert.assertTrue(callback.isEnabled());
+
+        // Light & dark mode initial WebView background avoids pure black cold-start flash
+        MainActivity lightAct = new MainActivity();
+        WebView lightWv = new WebView();
+        lightAct.setTestBridge(new Bridge(lightWv));
+        lightAct.getResources().getConfiguration().uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO;
+        lightAct.onCreate(new Bundle());
+        Assert.assertEquals(0xFFF6F8FC, lightWv.backgroundColor);
+
+        MainActivity darkAct = new MainActivity();
+        WebView darkWv = new WebView();
+        darkAct.setTestBridge(new Bridge(darkWv));
+        darkAct.getResources().getConfiguration().uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        darkAct.onCreate(new Bundle());
+        Assert.assertEquals(0xFF0D111A, darkWv.backgroundColor);
 
         System.out.println("ALL_JAVA_BACK_TESTS_PASSED:" + helperTestsRun);
     }

@@ -280,10 +280,34 @@ console.log('IOS_CAP_SHELL_JS_OK');
         self.assertEqual(emoji_meta[0].attrib.get(f"{tools_ns}node"), "remove")
 
         workflow = (REPO_ROOT / ".github" / "workflows" / "agent-testers.yml").read_text(encoding="utf-8")
-        self.assertIn("d com.apple.Accessibility AccessibilityEnabled -int 1", workflow)
-        self.assertIn("d com.apple.Accessibility ApplicationAccessibilityEnabled -int 1", workflow)
-        self.assertIn("d com.apple.Accessibility AutomationEnabled -int 1", workflow)
+        self.assertIn("d com.apple.Accessibility AccessibilityEnabled -bool true", workflow)
+        self.assertIn("d com.apple.Accessibility ApplicationAccessibilityEnabled -bool true", workflow)
+        self.assertIn("d com.apple.Accessibility AutomationEnabled -bool true", workflow)
+        self.assertIn("d com.apple.Accessibility IgnoreAXServerEntitlements -bool true", workflow)
         self.assertNotIn("VoiceOverTouchEnabled", workflow)
+
+        run_agent = (REPO_ROOT / "scripts" / "ios" / "run_agent.sh").read_text(encoding="utf-8")
+        self.assertIn("notifyutil -p com.apple.accessibility.application.status", run_agent)
+
+        res_dir = REPO_ROOT / "cap-shell" / "android" / "app" / "src" / "main" / "res"
+        for xml_path in (
+            res_dir / "values" / "kc_colors.xml",
+            res_dir / "values" / "styles.xml",
+            res_dir / "values-night" / "styles.xml",
+            res_dir / "drawable" / "kc_brand_mark.xml",
+            res_dir / "drawable" / "kc_splash.xml",
+            res_dir / "drawable-night" / "kc_splash.xml",
+        ):
+            self.assertTrue(xml_path.is_file(), f"Missing {xml_path}")
+            ET.parse(xml_path)
+        night_styles = (res_dir / "values-night" / "styles.xml").read_text(encoding="utf-8")
+        self.assertIn("@drawable/kc_brand_mark", night_styles)
+        self.assertIn("@drawable/kc_splash", night_styles)
+        self.assertIn("@color/kc_splash_bg_dark", night_styles)
+        light_styles = (res_dir / "values" / "styles.xml").read_text(encoding="utf-8")
+        self.assertIn("@drawable/kc_brand_mark", light_styles)
+        self.assertIn("@drawable/kc_splash", light_styles)
+        self.assertIn("@color/kc_splash_bg_light", light_styles)
 
 
 if __name__ == "__main__":

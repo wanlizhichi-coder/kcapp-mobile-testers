@@ -454,9 +454,10 @@ jobs:
           done
           # Enable application & WebKit accessibility tree on iOS 18 Simulators (without turning on VoiceOver)
           # so WKWebView controls are exposed to AXe describe-ui --agent --web.
-          d com.apple.Accessibility AccessibilityEnabled -int 1
-          d com.apple.Accessibility ApplicationAccessibilityEnabled -int 1
-          d com.apple.Accessibility AutomationEnabled -int 1
+          d com.apple.Accessibility AccessibilityEnabled -bool true
+          d com.apple.Accessibility ApplicationAccessibilityEnabled -bool true
+          d com.apple.Accessibility AutomationEnabled -bool true
+          d com.apple.Accessibility IgnoreAXServerEntitlements -bool true
           xcrun simctl shutdown "$UDID" && xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null
 
       - name: Bug report to reproduce
