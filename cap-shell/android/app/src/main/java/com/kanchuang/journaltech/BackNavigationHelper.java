@@ -276,6 +276,55 @@ public final class BackNavigationHelper {
         return -1;
     }
 
+    private static final String DISMISS_DIALOG_SCRIPT =
+        "(function(){"
+            + "try{"
+            + "if(typeof window.__kcHandleBack==='function'&&window.__kcHandleBack()===true){return '1';}"
+            + "}catch(e){}"
+            + "try{"
+            + "if(!document||typeof document.querySelectorAll!=='function'){return '0';}"
+            + "var dialogs=document.querySelectorAll('[role=\"dialog\"],[role=\"alertdialog\"]');"
+            + "for(var i=dialogs.length-1;i>=0;i--){"
+            + "var d=dialogs[i];"
+            + "if(!d){continue;}"
+            + "if(d.getAttribute&&d.getAttribute('aria-hidden')==='true'){continue;}"
+            + "if(d.closest&&d.closest('[aria-hidden=\"true\"]')){continue;}"
+            + "var st=window.getComputedStyle?window.getComputedStyle(d):null;"
+            + "if(st&&(st.display==='none'||st.visibility==='hidden'||st.visibility==='collapse')){continue;}"
+            + "var r=d.getBoundingClientRect?d.getBoundingClientRect():null;"
+            + "if(!r||r.width<=0||r.height<=0){continue;}"
+            + "window.dispatchEvent(new KeyboardEvent('keydown',{"
+            + "key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true"
+            + "}));"
+            + "return '1';"
+            + "}"
+            + "}catch(e){}"
+            + "return '0';"
+            + "})();";
+
+    /**
+     * Builds an ES5 JavaScript snippet that lets an in-page hook or the topmost visible ARIA dialog
+     * consume Android system Back before route-level back navigation or app exit runs.
+     *
+     * <p>Visibility uses computed style and layout bounding boxes rather than {@code offsetParent},
+     * which is {@code null} for {@code position: fixed} overlays.
+     */
+    public static String buildDismissDialogScript() {
+        return DISMISS_DIALOG_SCRIPT;
+    }
+
+    /**
+     * Parses the JSON-encoded return value produced by {@code WebView.evaluateJavascript} for
+     * {@link #buildDismissDialogScript()}.
+     */
+    public static boolean wasOverlayDismissed(String rawResult) {
+        if (rawResult == null) {
+            return false;
+        }
+        String trimmed = rawResult.trim();
+        return "\"1\"".equals(trimmed) || "true".equals(trimmed);
+    }
+
     /**
      * Builds the JavaScript snippet that replaces the current detail route with the Home tab when
      * no WebView back history is available.

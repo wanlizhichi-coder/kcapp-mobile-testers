@@ -163,4 +163,28 @@ public class BackNavigationHelperTest {
             BackNavigationHelper.decideBackAction("file://evil.com/#/pages/news/detail", true)
         );
     }
+
+    @Test
+    public void dismissDialogScriptUsesLayoutVisibilityAndParsesResults() {
+        String script = BackNavigationHelper.buildDismissDialogScript();
+        assertTrue(script.contains("__kcHandleBack"));
+        assertTrue(script.contains("[role=\"dialog\"],[role=\"alertdialog\"]"));
+        assertTrue(script.contains("getComputedStyle"));
+        assertTrue(script.contains("getBoundingClientRect"));
+        assertTrue(script.contains("aria-hidden"));
+        assertTrue(script.contains("KeyboardEvent"));
+        assertTrue(script.contains("Escape"));
+        assertFalse(script.contains("offsetParent"));
+        assertFalse(script.contains("?."));
+        assertFalse(script.contains("=>"));
+
+        assertTrue(BackNavigationHelper.wasOverlayDismissed("\"1\""));
+        assertTrue(BackNavigationHelper.wasOverlayDismissed(" \"1\" "));
+        assertTrue(BackNavigationHelper.wasOverlayDismissed("true"));
+        assertFalse(BackNavigationHelper.wasOverlayDismissed("\"0\""));
+        assertFalse(BackNavigationHelper.wasOverlayDismissed("false"));
+        assertFalse(BackNavigationHelper.wasOverlayDismissed("null"));
+        assertFalse(BackNavigationHelper.wasOverlayDismissed(""));
+        assertFalse(BackNavigationHelper.wasOverlayDismissed(null));
+    }
 }

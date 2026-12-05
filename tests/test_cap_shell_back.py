@@ -166,6 +166,9 @@ public class WebView {
     public int backgroundColor = 0;
     public final java.util.Map<String, Object> jsInterfaces = new java.util.HashMap<String, Object>();
     public final List<String> evaluatedScripts = new ArrayList<String>();
+    public String nextJsResult = "\\"0\\"";
+    public boolean deferJsCallbacks = false;
+    public final List<ValueCallback<String>> pendingCallbacks = new ArrayList<ValueCallback<String>>();
     public String getUrl() { return url; }
     public boolean canGoBack() { return canGoBackValue; }
     public void goBack() { goBackCalls++; }
@@ -174,7 +177,17 @@ public class WebView {
     public WebBackForwardList copyBackForwardList() { return backForwardList; }
     public void evaluateJavascript(String script, ValueCallback<String> callback) {
         evaluatedScripts.add(script);
-        if (callback != null) callback.onReceiveValue("null");
+        if (callback != null) {
+            if (deferJsCallbacks) {
+                pendingCallbacks.add(callback);
+            } else {
+                callback.onReceiveValue(nextJsResult);
+            }
+        }
+    }
+    public void flushNextCallback(String result) {
+        ValueCallback<String> cb = pendingCallbacks.remove(0);
+        cb.onReceiveValue(result);
     }
 }
 """,
@@ -240,9 +253,13 @@ public class BridgeActivity implements LifecycleOwner {
     private final Resources resources = new Resources();
     private final Window window = new Window();
     private final OnBackPressedDispatcher dispatcher = new OnBackPressedDispatcher();
+    public boolean finishing = false;
+    public boolean destroyed = false;
     protected void onCreate(Bundle savedInstanceState) {}
     public void onConfigurationChanged(Configuration newConfig) {}
     public void onResume() {}
+    public boolean isFinishing() { return finishing; }
+    public boolean isDestroyed() { return destroyed; }
     public Bridge getBridge() { return bridge; }
     public Resources getResources() { return resources; }
     public Window getWindow() { return window; }
@@ -313,7 +330,7 @@ public class MainActivityRuntimeHarness {
                 helperTestsRun++;
             }
         }
-        Assert.assertTrue(helperTestsRun >= 5);
+        Assert.assertTrue(helperTestsRun >= 6);
 
         // 2. Run MainActivity's actual OnBackPressedCallback across navigation states
         MainActivity activity = new MainActivity();
@@ -329,15 +346,26 @@ public class MainActivityRuntimeHarness {
 
         WebView webView = new WebView();
         activity.setTestBridge(new Bridge(webView));
+        String dismissScript = BackNavigationHelper.buildDismissDialogScript();
 
-        // Case B: Journal Lookup detail page with history pops WebView history
+        // Case B: Journal Lookup detail page with history pops WebView history when no dialog is open
         webView.url = "http://localhost/#/pages/tools/journal?q=Nature Communications";
         webView.canGoBackValue = true;
         webView.backForwardList = history("http://localhost/#/", webView.url);
+        webView.nextJsResult = "\\"0\\"";
         dispatcher.onBackPressed();
         Assert.assertEquals(1, webView.goBackCalls);
         Assert.assertEquals(1, dispatcher.systemFallbackCalls);
-        Assert.assertEquals(0, webView.evaluatedScripts.size());
+        Assert.assertEquals(1, webView.evaluatedScripts.size());
+        Assert.assertEquals(dismissScript, webView.evaluatedScripts.get(0));
+
+        // Case B2: Detail page with visible dialog dismisses dialog without popping history
+        webView.nextJsResult = "\\"1\\"";
+        dispatcher.onBackPressed();
+        Assert.assertEquals(1, webView.goBackCalls);
+        Assert.assertEquals(1, dispatcher.systemFallbackCalls);
+        Assert.assertEquals(2, webView.evaluatedScripts.size());
+        webView.nextJsResult = "\\"0\\"";
 
         // Case C: News detail page with history pops WebView history
         webView.url = "http://localhost/#/pages/news/detail?id=42";
@@ -359,13 +387,15 @@ public class MainActivityRuntimeHarness {
         webView.url = "http://localhost/#/pages/course/detail?id=188";
         webView.canGoBackValue = false;
         webView.backForwardList = history(webView.url);
+        int beforeE = webView.evaluatedScripts.size();
         dispatcher.onBackPressed();
         Assert.assertEquals(3, webView.goBackCalls);
         Assert.assertEquals(1, dispatcher.systemFallbackCalls);
-        Assert.assertEquals(1, webView.evaluatedScripts.size());
+        Assert.assertEquals(beforeE + 2, webView.evaluatedScripts.size());
+        Assert.assertEquals(dismissScript, webView.evaluatedScripts.get(beforeE));
         Assert.assertEquals(
             "window.location.replace('#/pages/home/index');",
-            webView.evaluatedScripts.get(0)
+            webView.evaluatedScripts.get(beforeE + 1)
         );
 
         // Case F: Detail page whose only previous entry is about:blank (or about:blank#frag / ?q)
@@ -373,13 +403,29 @@ public class MainActivityRuntimeHarness {
         webView.url = "http://localhost/#/pages/tools/journal";
         webView.canGoBackValue = true;
         webView.backForwardList = history("about:blank#fragment", webView.url);
+        int beforeF = webView.evaluatedScripts.size();
         dispatcher.onBackPressed();
         Assert.assertEquals(3, webView.goBackCalls);
-        Assert.assertEquals(2, webView.evaluatedScripts.size());
+        Assert.assertEquals(beforeF + 2, webView.evaluatedScripts.size());
+        Assert.assertEquals(
+            "window.location.replace('#/pages/home/index');",
+            webView.evaluatedScripts.get(beforeF + 1)
+        );
         Assert.assertEquals(1, dispatcher.systemFallbackCalls);
 
-        // Case G: Root tab (Home) delegates to system back even if prior tab history exists,
-        // and re-enables callback for singleTask relaunch.
+        // Case G0: Root tab (Home) WITH open modal/search overlay dismisses overlay instead of exiting
+        webView.url = "http://localhost/#/pages/home/index";
+        webView.canGoBackValue = false;
+        webView.backForwardList = history(webView.url);
+        webView.nextJsResult = "\\"1\\"";
+        dispatcher.onBackPressed();
+        Assert.assertEquals(3, webView.goBackCalls);
+        Assert.assertEquals(1, dispatcher.systemFallbackCalls);
+        Assert.assertTrue(callback.isEnabled());
+        webView.nextJsResult = "\\"0\\"";
+
+        // Case G: Root tab (Home) without open overlay delegates to system back even if prior tab
+        // history exists, and re-enables callback for singleTask relaunch.
         webView.url = "http://localhost/#/pages/home/index";
         webView.canGoBackValue = true;
         webView.backForwardList = history("http://localhost/#/pages/courses/index", webView.url);
@@ -388,7 +434,7 @@ public class MainActivityRuntimeHarness {
         Assert.assertEquals(2, dispatcher.systemFallbackCalls);
         Assert.assertTrue(callback.isEnabled());
 
-        // Case H: Secondary root tab (Discover) delegates to system back and stays enabled
+        // Case H: Secondary root tab (Discover) without open overlay delegates to system back
         webView.url = "http://localhost/#/pages/discover/index?section=events";
         webView.canGoBackValue = true;
         webView.backForwardList = history("http://localhost/#/", webView.url);
@@ -397,13 +443,14 @@ public class MainActivityRuntimeHarness {
         Assert.assertEquals(3, dispatcher.systemFallbackCalls);
         Assert.assertTrue(callback.isEnabled());
 
-        // Case I: Non-app file:// authority and encoded path traversal are NOT treated as app origin
+        // Case I: Non-app origins skip dialog JS injection completely and respect decideBackAction
+        int beforeI = webView.evaluatedScripts.size();
         webView.url = "file://evil.com/#/pages/news/detail";
         webView.canGoBackValue = false;
         webView.backForwardList = history(webView.url);
         dispatcher.onBackPressed();
         Assert.assertEquals(3, webView.goBackCalls);
-        Assert.assertEquals(2, webView.evaluatedScripts.size());
+        Assert.assertEquals(beforeI, webView.evaluatedScripts.size());
         Assert.assertEquals(4, dispatcher.systemFallbackCalls);
         Assert.assertTrue(callback.isEnabled());
 
@@ -412,9 +459,43 @@ public class MainActivityRuntimeHarness {
         webView.backForwardList = history(webView.url);
         dispatcher.onBackPressed();
         Assert.assertEquals(3, webView.goBackCalls);
-        Assert.assertEquals(2, webView.evaluatedScripts.size());
+        Assert.assertEquals(beforeI, webView.evaluatedScripts.size());
         Assert.assertEquals(5, dispatcher.systemFallbackCalls);
         Assert.assertTrue(callback.isEnabled());
+
+        webView.url = "https://www.example.com/article";
+        webView.canGoBackValue = true;
+        webView.backForwardList = history("https://www.example.com/", webView.url);
+        dispatcher.onBackPressed();
+        Assert.assertEquals(4, webView.goBackCalls);
+        Assert.assertEquals(beforeI, webView.evaluatedScripts.size());
+        Assert.assertEquals(5, dispatcher.systemFallbackCalls);
+
+        // Case J: Late async callbacks after activity finishes/destroys safely no-op
+        webView.url = "http://localhost/#/pages/home/index";
+        webView.canGoBackValue = false;
+        webView.deferJsCallbacks = true;
+        dispatcher.onBackPressed();
+        dispatcher.onBackPressed();
+        Assert.assertEquals(2, webView.pendingCallbacks.size());
+        activity.finishing = true;
+        webView.flushNextCallback("\\"0\\"");
+        Assert.assertEquals(5, dispatcher.systemFallbackCalls);
+        activity.finishing = false;
+        activity.destroyed = true;
+        webView.flushNextCallback("\\"0\\"");
+        Assert.assertEquals(5, dispatcher.systemFallbackCalls);
+        activity.destroyed = false;
+        webView.deferJsCallbacks = false;
+
+        // Case K: Bridge torn down mid-flight safely delegates to system back
+        webView.deferJsCallbacks = true;
+        dispatcher.onBackPressed();
+        activity.setTestBridge(null);
+        webView.flushNextCallback("null");
+        Assert.assertEquals(6, dispatcher.systemFallbackCalls);
+        webView.deferJsCallbacks = false;
+        activity.setTestBridge(new Bridge(webView));
 
         // Light & dark mode initial WebView background avoids pure black cold-start flash
         MainActivity lightAct = new MainActivity();
@@ -562,6 +643,160 @@ class CapShellAndroidBackTest(unittest.TestCase):
                 f"Java harness failed:\nSTDOUT:\n{run_proc.stdout}\nSTDERR:\n{run_proc.stderr}",
             )
             self.assertIn("ALL_JAVA_BACK_TESTS_PASSED:", run_proc.stdout)
+
+    def test_dismiss_dialog_script_behavior_in_node_vm(self) -> None:
+        javac = shutil.which("javac")
+        java = shutil.which("java")
+        node = shutil.which("node")
+        if not javac or not java or not node:
+            self.skipTest("JDK or Node not available in PATH")
+
+        with tempfile.TemporaryDirectory(prefix="cap-back-js-") as tmp:
+            tmp_path = Path(tmp)
+            printer = tmp_path / "PrintScript.java"
+            printer.write_text(
+                "import com.kanchuang.journaltech.BackNavigationHelper;\n"
+                "public class PrintScript {\n"
+                "  public static void main(String[] args) {\n"
+                "    System.out.print(BackNavigationHelper.buildDismissDialogScript());\n"
+                "  }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            out_dir = tmp_path / "classes"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            comp = subprocess.run(
+                [javac, "-encoding", "UTF-8", "-d", str(out_dir), str(BACK_HELPER_JAVA), str(printer)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(comp.returncode, 0, comp.stderr)
+            printed = subprocess.run(
+                [java, "-cp", str(out_dir), "PrintScript"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+
+            js_driver = r"""
+const assert = require('assert');
+const vm = require('vm');
+const script = process.argv[1];
+
+function runCase({ dialogs = [], hook = undefined }) {
+  const dispatched = [];
+  function FakeKeyboardEvent(type, init) {
+    this.type = type;
+    Object.assign(this, init || {});
+  }
+  const win = {
+    __kcHandleBack: hook,
+    getComputedStyle(el) {
+      return el._style || { display: 'flex', visibility: 'visible' };
+    },
+    dispatchEvent(evt) {
+      dispatched.push(evt);
+      return true;
+    },
+  };
+  const doc = {
+    querySelectorAll(sel) {
+      assert.strictEqual(sel, '[role="dialog"],[role="alertdialog"]');
+      return dialogs;
+    },
+  };
+  const ctx = vm.createContext({
+    window: win,
+    document: doc,
+    KeyboardEvent: FakeKeyboardEvent,
+  });
+  const result = vm.runInContext(script, ctx);
+  return { result, dispatched };
+}
+
+function makeDialog({ display = 'flex', visibility = 'visible', width = 360, height = 640, ariaHidden = null, ancestorHidden = false } = {}) {
+  return {
+    offsetParent: null, // simulates position: fixed
+    _style: { display, visibility },
+    getAttribute(name) { return name === 'aria-hidden' ? ariaHidden : null; },
+    closest(sel) { return sel === '[aria-hidden="true"]' && ancestorHidden ? {} : null; },
+    getBoundingClientRect() { return { width, height }; },
+  };
+}
+
+// 1. No dialogs -> '0', no events
+let r = runCase({ dialogs: [] });
+assert.strictEqual(r.result, '0');
+assert.strictEqual(r.dispatched.length, 0);
+
+// 2. Fixed-position visible dialog (offsetParent === null) -> dispatches Escape, returns '1'
+r = runCase({ dialogs: [makeDialog()] });
+assert.strictEqual(r.result, '1');
+assert.strictEqual(r.dispatched.length, 1);
+assert.strictEqual(r.dispatched[0].type, 'keydown');
+assert.strictEqual(r.dispatched[0].key, 'Escape');
+assert.strictEqual(r.dispatched[0].code, 'Escape');
+assert.strictEqual(r.dispatched[0].keyCode, 27);
+assert.strictEqual(r.dispatched[0].which, 27);
+assert.strictEqual(r.dispatched[0].bubbles, true);
+assert.strictEqual(r.dispatched[0].cancelable, true);
+
+// 3. Hidden dialogs (display:none, visibility:hidden/collapse, zero rect, aria-hidden, hidden ancestor) -> '0'
+r = runCase({
+  dialogs: [
+    makeDialog({ display: 'none' }),
+    makeDialog({ visibility: 'hidden' }),
+    makeDialog({ visibility: 'collapse' }),
+    makeDialog({ width: 0, height: 640 }),
+    makeDialog({ width: 360, height: 0 }),
+    makeDialog({ ariaHidden: 'true' }),
+    makeDialog({ ancestorHidden: true }),
+  ],
+});
+assert.strictEqual(r.result, '0');
+assert.strictEqual(r.dispatched.length, 0);
+
+// 4. Custom __kcHandleBack returning true consumes Back without firing Escape
+let hookCalls = 0;
+r = runCase({
+  dialogs: [makeDialog()],
+  hook() { hookCalls++; return true; },
+});
+assert.strictEqual(hookCalls, 1);
+assert.strictEqual(r.result, '1');
+assert.strictEqual(r.dispatched.length, 0);
+
+// 5. Custom __kcHandleBack throwing still falls through to dismiss visible ARIA dialog
+r = runCase({
+  dialogs: [makeDialog()],
+  hook() { throw new Error('boom'); },
+});
+assert.strictEqual(r.result, '1');
+assert.strictEqual(r.dispatched.length, 1);
+
+// 6. Custom __kcHandleBack returning false with no visible dialogs returns '0'
+r = runCase({
+  dialogs: [makeDialog({ display: 'none' })],
+  hook() { return false; },
+});
+assert.strictEqual(r.result, '0');
+assert.strictEqual(r.dispatched.length, 0);
+
+console.log('NODE_VM_DISMISS_TESTS_PASSED');
+"""
+            node_proc = subprocess.run(
+                [node, "-e", js_driver, printed],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                node_proc.returncode,
+                0,
+                f"Node VM check failed:\nSTDOUT:\n{node_proc.stdout}\nSTDERR:\n{node_proc.stderr}",
+            )
+            self.assertIn("NODE_VM_DISMISS_TESTS_PASSED", node_proc.stdout)
 
 
 if __name__ == "__main__":

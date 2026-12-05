@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebHistoryItem;
 import android.webkit.WebView;
@@ -36,26 +37,39 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                final OnBackPressedCallback callback = this;
                 Bridge currentBridge = getBridge();
                 WebView webView = currentBridge != null ? currentBridge.getWebView() : null;
                 if (webView == null) {
-                    passBackToSystem(this);
+                    passBackToSystem(callback);
                     return;
                 }
                 String currentUrl = webView.getUrl();
-                boolean canGoBack = hasNavigableBackEntry(webView);
-                BackNavigationHelper.Action action =
-                    BackNavigationHelper.decideBackAction(currentUrl, canGoBack);
-                if (action == BackNavigationHelper.Action.GO_BACK) {
-                    webView.goBack();
-                } else if (action == BackNavigationHelper.Action.NAVIGATE_HOME) {
-                    webView.evaluateJavascript(
-                        BackNavigationHelper.buildHomeFallbackScript(currentUrl),
-                        null
-                    );
-                } else {
-                    passBackToSystem(this);
+                if (!BackNavigationHelper.isAppOriginUrl(currentUrl)) {
+                    executeNavigationBack(webView, callback);
+                    return;
                 }
+                webView.evaluateJavascript(
+                    BackNavigationHelper.buildDismissDialogScript(),
+                    new ValueCallback<String>() {
+                        @Override
+                        public void onReceiveValue(String value) {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            if (BackNavigationHelper.wasOverlayDismissed(value)) {
+                                return;
+                            }
+                            Bridge liveBridge = getBridge();
+                            WebView liveWebView = liveBridge != null ? liveBridge.getWebView() : null;
+                            if (liveWebView == null) {
+                                passBackToSystem(callback);
+                                return;
+                            }
+                            executeNavigationBack(liveWebView, callback);
+                        }
+                    }
+                );
             }
         });
     }
@@ -167,6 +181,23 @@ public class MainActivity extends BridgeActivity {
                     applyThemeChrome(isDark);
                 }
             });
+        }
+    }
+
+    private void executeNavigationBack(WebView webView, OnBackPressedCallback callback) {
+        String currentUrl = webView.getUrl();
+        boolean canGoBack = hasNavigableBackEntry(webView);
+        BackNavigationHelper.Action action =
+            BackNavigationHelper.decideBackAction(currentUrl, canGoBack);
+        if (action == BackNavigationHelper.Action.GO_BACK) {
+            webView.goBack();
+        } else if (action == BackNavigationHelper.Action.NAVIGATE_HOME) {
+            webView.evaluateJavascript(
+                BackNavigationHelper.buildHomeFallbackScript(currentUrl),
+                null
+            );
+        } else {
+            passBackToSystem(callback);
         }
     }
 
