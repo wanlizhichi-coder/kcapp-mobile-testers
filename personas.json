@@ -252,6 +252,60 @@
     "device": {"name": "Pixel Tablet, Android 14 (zh-CN)", "profile": "pixel_tablet", "android_api": 34, "font_scale": 1.0, "theme": "light"}
   },
   {
+    "id": "kc_n5x_a",
+    "platform": "android",
+    "profile": "Undergraduate senior in Wuhan, 22, preparing a thesis on an older Android 10 small phone with 1.15x font size.",
+    "goal": "Open Home, check compact heights and layout compatibility on Android 10 WebView, browse Courses and open a course detail, query a journal in Journal Lookup, and test switching theme modes in Me -> Settings.",
+    "locale": "zh-CN",
+    "geo": [30.5928, 114.3055],
+    "device": {"name": "Nexus 5X, Android 10 (1.15x zh-CN)", "profile": "Nexus 5X", "android_api": 29, "font_scale": 1.15, "theme": "light"}
+  },
+  {
+    "id": "kc_p3a_a",
+    "platform": "android",
+    "profile": "Clinical resident in Xi'an, 27, has red-green color blindness (deuteranopia), uses a compact mid-range Android 12 phone between ward rounds.",
+    "goal": "Check whether active filter chips, selected tabs, journal partition badges, Login validation errors, and course status tags remain clearly distinguishable without relying on red/green hue alone.",
+    "locale": "zh-CN",
+    "geo": [34.3416, 108.9398],
+    "device": {"name": "Pixel 3a, Android 12 (deuteranopia zh-CN)", "profile": "pixel_3a", "android_api": 31, "font_scale": 1.15, "theme": "light", "color_filter": "deuteranopia"}
+  },
+  {
+    "id": "kc_p4_a",
+    "platform": "android",
+    "profile": "Humanities master's student in Tianjin, 25, uses dark mode on a Pixel 4 during subway commutes with an unstable Android 11 network.",
+    "goal": "Inspect the dark brand logo and dark partner wall logos on Home and Partners, browse Frontier News and Academic Events under flaky network, and check loading, retry states, and dark-mode contrast.",
+    "locale": "zh-CN",
+    "geo": [39.0842, 117.2009],
+    "device": {"name": "Pixel 4, Android 11 (dark, flaky zh-CN)", "profile": "pixel_4", "android_api": 30, "font_scale": 1.0, "theme": "dark", "network": "flaky"}
+  },
+  {
+    "id": "kc_p5_a",
+    "platform": "android",
+    "profile": "Academic editor in Hangzhou, 34, uses dark mode on a compact Pixel 5 and pays close attention to Chinese wording, logos, and settings controls.",
+    "goal": "Open Me -> Settings and toggle the theme mode across System, Light, and Dark; verify the brand logo, partner logos, card borders, and inputs across Home, Journal Lookup, and Points without broken contrast.",
+    "locale": "zh-CN",
+    "geo": [30.2741, 120.1551],
+    "device": {"name": "Pixel 5, Android 12 (dark zh-CN)", "profile": "pixel_5", "android_api": 31, "font_scale": 1.0, "theme": "dark"}
+  },
+  {
+    "id": "kc_p6_a",
+    "platform": "android",
+    "profile": "Biomedical researcher in Shenzhen, 30, reads academic guides and checks journal partitions on Pixel 6 (Android 13) with 1.15x font size.",
+    "goal": "Test global search, Journal Lookup (query both ISSN 2041-1723 and an invalid string like zzzz-not-a-journal), Topic/Recommend/Matrix/Outline tools, and confirm tab scroll resets cleanly when switching from Points to Me.",
+    "locale": "zh-CN",
+    "geo": [22.5431, 114.0579],
+    "device": {"name": "Pixel 6, Android 13 (1.15x zh-CN)", "profile": "pixel_6", "android_api": 33, "font_scale": 1.15, "theme": "light"}
+  },
+  {
+    "id": "kc_p8_a",
+    "platform": "android",
+    "profile": "Computer science engineer in Suzhou, 32, uses Android 15 edge-to-edge display in dark mode and tests edge-case text inputs.",
+    "goal": "Check Android 15 edge-to-edge status bar and gesture nav bar insets across all 5 tabs, inspect dark-mode brand and partner logos, and try long text, punctuation, and emoji in Journal Lookup and Discover search.",
+    "locale": "zh-CN",
+    "geo": [31.2989, 120.5853],
+    "device": {"name": "Pixel 8, Android 15 (dark zh-CN)", "profile": "pixel_8", "android_api": 35, "font_scale": 1.0, "theme": "dark"}
+  },
+  {
     "id": "kc_se_i",
     "platform": "ios",
     "profile": "Graduate student in Guangzhou, 23, uses a compact iPhone SE to check journal rankings and watch lecture previews.",
@@ -286,6 +340,60 @@
     "locale": "zh-CN",
     "geo": [30.5728, 104.0668],
     "device": {"simulator": "iPad Air 11-inch (M2)", "ios": 18, "text_size": "large", "theme": "light"}
+  },
+  {
+    "id": "kc_16_i",
+    "platform": "ios",
+    "profile": "Master's student in Shanghai, 23, uses standard iPhone 16 in dark mode with medium text size and expects crisp dark visuals.",
+    "goal": "Inspect the dark brand logo and dark university partner logos on Home and Partners, toggle theme modes in Me -> Settings (System, Light, Dark), browse Courses and Discover details, and check Dynamic Island and home-bar insets.",
+    "locale": "zh-CN",
+    "geo": [31.2304, 121.4737],
+    "device": {"simulator": "iPhone 16", "ios": 18, "text_size": "medium", "theme": "dark"}
+  },
+  {
+    "id": "kc_16p_i",
+    "platform": "ios",
+    "profile": "Law professor in Beijing, 54, reads every label and fine print carefully with accessibility-medium Dynamic Type on iPhone 16 Plus.",
+    "goal": "Read Home lectures, Journal Lookup metric rows, Discover event cards, and Login validation hints plus legal agreement links; report any truncated Chinese text, cramped touch targets, or awkward line wraps.",
+    "locale": "zh-CN",
+    "geo": [39.9042, 116.4074],
+    "device": {"simulator": "iPhone 16 Plus", "ios": 18, "text_size": "accessibility-medium", "theme": "light"}
+  },
+  {
+    "id": "kc_16pm_i",
+    "platform": "ios",
+    "profile": "Principal researcher in Guangzhou, 41, uses the largest standard Dynamic Type (XXXL) on iPhone 16 Pro Max between meetings.",
+    "goal": "Run a fast end-to-end tour across Home, Courses discipline filtering and course detail footer, Journal Lookup, AI tools, Discover chronological events, and guest modals on Points and Me; verify no clipped buttons or awkward wrapping.",
+    "locale": "zh-CN",
+    "geo": [23.1291, 113.2644],
+    "device": {"simulator": "iPhone 16 Pro Max", "ios": 18, "text_size": "extra-extra-extra-large", "theme": "light"}
+  },
+  {
+    "id": "kc_16e_i",
+    "platform": "ios",
+    "profile": "Economics lecturer in Nanjing, 37, checks journal rankings, ISSN numbers, and course counts carefully on iPhone 16e with extra-large text.",
+    "goal": "Verify numeric alignment and consistency in Journal Lookup (partition badges, school certification counts and details for Nature Communications or 2041-1723), check Courses filter counts, and confirm tab scroll resets cleanly from Points to Me.",
+    "locale": "zh-CN",
+    "geo": [32.0603, 118.7969],
+    "device": {"simulator": "iPhone 16e", "ios": 18, "text_size": "extra-large", "theme": "light"}
+  },
+  {
+    "id": "kc_mini_i",
+    "platform": "ios",
+    "profile": "Psychology PhD student in Chongqing, 26, holds an iPad mini one-handed in portrait while reading frontier news and taking notes.",
+    "goal": "Test the narrow-tablet breakpoint across Home, Courses grids and course detail dock, Discover multi-column cards, Journal Lookup, and Settings theme toggle; report cramped columns, stretched images, or awkward transitions.",
+    "locale": "zh-CN",
+    "geo": [29.563, 106.5516],
+    "device": {"simulator": "iPad mini (A17 Pro)", "ios": 18, "text_size": "large", "theme": "light"}
+  },
+  {
+    "id": "kc_padp_i",
+    "platform": "ios",
+    "profile": "Architecture faculty in Hangzhou, 35, uses a 13-inch iPad Pro in dark mode with small dense text and checks visual symmetry.",
+    "goal": "Inspect the widest tablet layout in dark mode across Home (including dark brand and partner wall logos), Courses, Discover, Tools, and Partners; report wasted empty margins, over-stretched cards, dark contrast gaps, or unbalanced grid rows.",
+    "locale": "zh-CN",
+    "geo": [30.2741, 120.1551],
+    "device": {"simulator": "iPad Pro 13-inch (M4)", "ios": 18, "text_size": "small", "theme": "dark"}
   },
   {
     "id": "kc_se_w",
