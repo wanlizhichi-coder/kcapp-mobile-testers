@@ -56,9 +56,73 @@ public class Resources {
     public Configuration getConfiguration() { return configuration; }
 }
 """,
+    "android/os/Build.java": """
+package android.os;
+public class Build {
+    public static class VERSION {
+        public static int SDK_INT = 31;
+    }
+}
+""",
     "android/os/Bundle.java": """
 package android.os;
 public class Bundle {}
+""",
+    "android/view/View.java": """
+package android.view;
+public class View {}
+""",
+    "android/view/WindowManager.java": """
+package android.view;
+public class WindowManager {
+    public static class LayoutParams {
+        public static final int FLAG_TRANSLUCENT_STATUS = 0x04000000;
+        public static final int FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS = 0x80000000;
+    }
+}
+""",
+    "android/view/Window.java": """
+package android.view;
+public class Window {
+    public int statusBarColor = 0;
+    public int navigationBarColor = 0;
+    public int flags = 0;
+    public final View decorView = new View();
+    public boolean lightStatusBars = false;
+    public boolean lightNavigationBars = false;
+    public void addFlags(int f) { flags |= f; }
+    public void clearFlags(int f) { flags &= ~f; }
+    public void setStatusBarColor(int color) { statusBarColor = color; }
+    public void setNavigationBarColor(int color) { navigationBarColor = color; }
+    public View getDecorView() { return decorView; }
+}
+""",
+    "android/webkit/JavascriptInterface.java": """
+package android.webkit;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+@Retention(RetentionPolicy.RUNTIME)
+public @interface JavascriptInterface {}
+""",
+    "androidx/core/view/WindowInsetsControllerCompat.java": """
+package androidx.core.view;
+import android.view.Window;
+public class WindowInsetsControllerCompat {
+    private final Window window;
+    public WindowInsetsControllerCompat(Window window) { this.window = window; }
+    public void setAppearanceLightStatusBars(boolean isLight) { window.lightStatusBars = isLight; }
+    public void setAppearanceLightNavigationBars(boolean isLight) { window.lightNavigationBars = isLight; }
+}
+""",
+    "androidx/core/view/WindowCompat.java": """
+package androidx.core.view;
+import android.view.View;
+import android.view.Window;
+public class WindowCompat {
+    public static WindowInsetsControllerCompat getInsetsController(Window window, View view) {
+        return new WindowInsetsControllerCompat(window);
+    }
+}
 """,
     "android/webkit/ValueCallback.java": """
 package android.webkit;
@@ -100,11 +164,13 @@ public class WebView {
     public WebBackForwardList backForwardList;
     public int goBackCalls = 0;
     public int backgroundColor = 0;
+    public final java.util.Map<String, Object> jsInterfaces = new java.util.HashMap<String, Object>();
     public final List<String> evaluatedScripts = new ArrayList<String>();
     public String getUrl() { return url; }
     public boolean canGoBack() { return canGoBackValue; }
     public void goBack() { goBackCalls++; }
     public void setBackgroundColor(int color) { backgroundColor = color; }
+    public void addJavascriptInterface(Object obj, String name) { jsInterfaces.put(name, obj); }
     public WebBackForwardList copyBackForwardList() { return backForwardList; }
     public void evaluateJavascript(String script, ValueCallback<String> callback) {
         evaluatedScripts.add(script);
@@ -163,17 +229,24 @@ public class Bridge {
 """,
     "com/getcapacitor/BridgeActivity.java": """
 package com.getcapacitor;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Bundle;
+import android.view.Window;
 import androidx.activity.OnBackPressedDispatcher;
 import androidx.lifecycle.LifecycleOwner;
 public class BridgeActivity implements LifecycleOwner {
     protected Bridge bridge;
     private final Resources resources = new Resources();
+    private final Window window = new Window();
     private final OnBackPressedDispatcher dispatcher = new OnBackPressedDispatcher();
     protected void onCreate(Bundle savedInstanceState) {}
+    public void onConfigurationChanged(Configuration newConfig) {}
+    public void onResume() {}
     public Bridge getBridge() { return bridge; }
     public Resources getResources() { return resources; }
+    public Window getWindow() { return window; }
+    public void runOnUiThread(Runnable r) { r.run(); }
     public OnBackPressedDispatcher getOnBackPressedDispatcher() { return dispatcher; }
     public void setTestBridge(Bridge b) { this.bridge = b; }
 }
@@ -350,6 +423,13 @@ public class MainActivityRuntimeHarness {
         lightAct.getResources().getConfiguration().uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO;
         lightAct.onCreate(new Bundle());
         Assert.assertEquals(0xFFF6F8FC, lightWv.backgroundColor);
+        Assert.assertEquals(0xFFFFFFFF, lightAct.getWindow().statusBarColor);
+        Assert.assertTrue(lightAct.getWindow().lightStatusBars);
+        Assert.assertTrue(lightAct.getWindow().lightNavigationBars);
+        MainActivity.NativeThemeBridge lightBridge =
+            (MainActivity.NativeThemeBridge) lightWv.jsInterfaces.get("KcNativeTheme");
+        Assert.assertTrue(lightBridge != null);
+        Assert.assertFalse(lightBridge.isSystemDark());
 
         MainActivity darkAct = new MainActivity();
         WebView darkWv = new WebView();
@@ -357,6 +437,60 @@ public class MainActivityRuntimeHarness {
         darkAct.getResources().getConfiguration().uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES;
         darkAct.onCreate(new Bundle());
         Assert.assertEquals(0xFF0D111A, darkWv.backgroundColor);
+        Assert.assertEquals(0xFF0D111A, darkAct.getWindow().statusBarColor);
+        Assert.assertFalse(darkAct.getWindow().lightStatusBars);
+        Assert.assertFalse(darkAct.getWindow().lightNavigationBars);
+        MainActivity.NativeThemeBridge darkBridge =
+            (MainActivity.NativeThemeBridge) darkWv.jsInterfaces.get("KcNativeTheme");
+        Assert.assertTrue(darkBridge != null);
+        Assert.assertTrue(darkBridge.isSystemDark());
+
+        // Switching theme from JS updates WebView background + status/nav bar appearance; bogus values ignored
+        lightBridge.setResolvedTheme("dark");
+        Assert.assertEquals(0xFF0D111A, lightWv.backgroundColor);
+        Assert.assertEquals(0xFF0D111A, lightAct.getWindow().statusBarColor);
+        Assert.assertFalse(lightAct.getWindow().lightStatusBars);
+        lightBridge.setResolvedTheme("invalid-value");
+        Assert.assertEquals(0xFF0D111A, lightAct.getWindow().statusBarColor);
+        lightBridge.setResolvedTheme("light");
+        Assert.assertEquals(0xFFF6F8FC, lightWv.backgroundColor);
+        Assert.assertEquals(0xFFFFFFFF, lightAct.getWindow().statusBarColor);
+        Assert.assertTrue(lightAct.getWindow().lightStatusBars);
+
+        // Live system night mode change updates isSystemDark() and dispatches kc-native-theme-change event
+        android.content.res.Configuration nightCfg = new android.content.res.Configuration();
+        nightCfg.uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        lightAct.onConfigurationChanged(nightCfg);
+        Assert.assertTrue(lightBridge.isSystemDark());
+        Assert.assertEquals(1, lightWv.evaluatedScripts.size());
+        Assert.assertTrue(lightWv.evaluatedScripts.get(0).contains("kc-native-theme-change"));
+        Assert.assertTrue(lightWv.evaluatedScripts.get(0).contains("dark:true"));
+        // Explicit JS-synced light chrome stays until JS handler calls setResolvedTheme
+        Assert.assertEquals(0xFFFFFFFF, lightAct.getWindow().statusBarColor);
+
+        // Pre-JS onResume picks up external uiMode flip and updates chrome + notifies WebView
+        darkAct.getResources().getConfiguration().uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO;
+        darkAct.onResume();
+        Assert.assertFalse(darkBridge.isSystemDark());
+        Assert.assertEquals(0xFFFFFFFF, darkAct.getWindow().statusBarColor);
+        Assert.assertTrue(darkAct.getWindow().lightStatusBars);
+        Assert.assertEquals(1, darkWv.evaluatedScripts.size());
+        Assert.assertTrue(darkWv.evaluatedScripts.get(0).contains("dark:false"));
+
+        // Android 15 (API 35) edge-to-edge leaves statusBarColor untouched while still updating icon contrast
+        int prevSdk = android.os.Build.VERSION.SDK_INT;
+        try {
+            android.os.Build.VERSION.SDK_INT = 35;
+            MainActivity api35Act = new MainActivity();
+            WebView api35Wv = new WebView();
+            api35Act.setTestBridge(new Bridge(api35Wv));
+            api35Act.getResources().getConfiguration().uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            api35Act.onCreate(new Bundle());
+            Assert.assertEquals(0, api35Act.getWindow().statusBarColor);
+            Assert.assertFalse(api35Act.getWindow().lightStatusBars);
+        } finally {
+            android.os.Build.VERSION.SDK_INT = prevSdk;
+        }
 
         System.out.println("ALL_JAVA_BACK_TESTS_PASSED:" + helperTestsRun);
     }
